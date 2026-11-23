@@ -8,6 +8,7 @@ final class UserConstitutionProfile {
     var weightKG: Double
     var targetWeightKG: Double
     var constitutionTags: [String]
+    var customSymptoms: [String] = []
     var dietaryPreferences: [String]
     var fitnessPreferences: [String]
     var toleranceNotes: [String] = []
@@ -24,6 +25,7 @@ final class UserConstitutionProfile {
         weightKG: Double = 85.0,
         targetWeightKG: Double = 75.0,
         constitutionTags: [String] = ["痰湿质78分", "轻微气虚", "肠胃敏感"],
+        customSymptoms: [String] = [],
         dietaryPreferences: [String] = ["忌生冷冰饮", "少油腻甜食", "偏爱温热汤羹"],
         fitnessPreferences: [String] = ["室外游泳40min", "讨厌传统跑步有氧", "居家轻抗阻"],
         toleranceNotes: [String] = [],
@@ -39,6 +41,7 @@ final class UserConstitutionProfile {
         self.weightKG = weightKG
         self.targetWeightKG = targetWeightKG
         self.constitutionTags = constitutionTags
+        self.customSymptoms = customSymptoms
         self.dietaryPreferences = dietaryPreferences
         self.fitnessPreferences = fitnessPreferences
         self.toleranceNotes = toleranceNotes

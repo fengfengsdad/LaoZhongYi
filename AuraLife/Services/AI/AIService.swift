@@ -320,6 +320,7 @@ actor AIService {
         weightKG: Double,
         targetWeightKG: Double,
         baseAnswers: [OnboardingInquiryAnswer],
+        customSymptoms: [String] = [],
         voiceTranscript: String = "",
         acousticSummary: String? = nil,
         reportText: String,
@@ -327,15 +328,17 @@ actor AIService {
         hasFaceImage: Bool = false,
         city: String,
         weatherTempC: Double,
-        weatherCondition: String
+        weatherCondition: String,
+        healthBaselineSummary: String = ""
     ) async throws -> AIGenerationResult<AIOnboardingFollowUpResponse> {
         let config = AIConfiguration.load()
-        AILog.info("AIService", "发起「建档十问歌自适应追问」 baseAnswers=\(baseAnswers.count), hasVoice=\(!voiceTranscript.isEmpty), hasTongue=\(hasTongueImage), hasFace=\(hasFaceImage)")
+        AILog.info("AIService", "发起「建档十问歌自适应追问」 baseAnswers=\(baseAnswers.count), customSymptoms=\(customSymptoms.count), hasVoice=\(!voiceTranscript.isEmpty), hasTongue=\(hasTongueImage), hasFace=\(hasFaceImage), hasBaseline=\(!healthBaselineSummary.isEmpty)")
 
         guard config.hasValidKey else {
             try await Task.sleep(for: .milliseconds(320))
             let demo = LocalContextPlanner.offlineOnboardingFollowUp(
                 baseAnswers: baseAnswers,
+                customSymptoms: customSymptoms,
                 voiceTranscript: voiceTranscript,
                 reportText: reportText,
                 hasTongueImage: hasTongueImage,
@@ -349,6 +352,7 @@ actor AIService {
             weightKG: weightKG,
             targetWeightKG: targetWeightKG,
             baseAnswers: baseAnswers,
+            customSymptoms: customSymptoms,
             voiceTranscript: voiceTranscript,
             acousticSummary: acousticSummary,
             reportText: reportText,
@@ -356,7 +360,8 @@ actor AIService {
             hasFaceImage: hasFaceImage,
             city: city,
             weatherTempC: weatherTempC,
-            weatherCondition: weatherCondition
+            weatherCondition: weatherCondition,
+            healthBaselineSummary: healthBaselineSummary
         )
 
         let payload: AIOnboardingFollowUpResponse = try await executeStructuredRequest(
@@ -378,6 +383,7 @@ actor AIService {
         diningEnvironment: String,
         dietaryPreferences: [String],
         fitnessPreferences: [String],
+        customSymptoms: [String] = [],
         allAnswers: [OnboardingInquiryAnswer],
         voiceTranscript: String = "",
         acousticSummary: String? = nil,
@@ -388,16 +394,19 @@ actor AIService {
         weatherTempC: Double,
         weatherCondition: String,
         weatherHumidity: Double,
+        healthBaselineSummary: String = "",
         onStreamProgress: @Sendable (String) -> Void
     ) async throws -> AIGenerationResult<AIOnboardingConstitutionResponse> {
         let config = AIConfiguration.load()
-        AILog.info("AIService", "发起「建档四诊合参综合辨证」 answers=\(allAnswers.count), hasVoice=\(!voiceTranscript.isEmpty), hasTongue=\(tongueImage != nil), hasFace=\(faceImage != nil), provider=\(config.provider.rawValue)")
+        AILog.info("AIService", "发起「建档四诊合参综合辨证」 answers=\(allAnswers.count), customSymptoms=\(customSymptoms.count), hasVoice=\(!voiceTranscript.isEmpty), hasTongue=\(tongueImage != nil), hasFace=\(faceImage != nil), hasBaseline=\(!healthBaselineSummary.isEmpty), provider=\(config.provider.rawValue)")
 
         guard config.hasValidKey else {
             let demo = try await simulateStreaming(
                 steps: [
                     "正在综合十问歌与语音主诉、\(city) \(Int(weatherTempC.rounded()))°C 气象基线…",
-                    (tongueImage != nil || faceImage != nil) ? "正在融合自然光舌象与面色特征…" : "正在评估初筛置信度与试探校准需求…",
+                    healthBaselineSummary.isEmpty
+                        ? ((tongueImage != nil || faceImage != nil) ? "正在融合自然光舌象与面色特征…" : "正在评估初筛置信度与试探校准需求…")
+                        : "正在交叉验证 14 天 HealthKit 生理基线…",
                     "正在整理老中医初诊医嘱总结…"
                 ],
                 onStreamProgress: onStreamProgress
@@ -409,6 +418,7 @@ actor AIService {
                     diningEnvironment: diningEnvironment,
                     dietaryPreferences: dietaryPreferences,
                     fitnessPreferences: fitnessPreferences,
+                    customSymptoms: customSymptoms,
                     allAnswers: allAnswers,
                     voiceTranscript: voiceTranscript,
                     acousticSummary: acousticSummary,
@@ -418,7 +428,8 @@ actor AIService {
                     city: city,
                     weatherTempC: weatherTempC,
                     weatherCondition: weatherCondition,
-                    weatherHumidity: weatherHumidity
+                    weatherHumidity: weatherHumidity,
+                    healthBaselineSummary: healthBaselineSummary
                 )
             }
             return AIGenerationResult(payload: demo, source: .offlineDemo)
@@ -431,6 +442,7 @@ actor AIService {
             diningEnvironment: diningEnvironment,
             dietaryPreferences: dietaryPreferences,
             fitnessPreferences: fitnessPreferences,
+            customSymptoms: customSymptoms,
             allAnswers: allAnswers,
             voiceTranscript: voiceTranscript,
             acousticSummary: acousticSummary,
@@ -440,7 +452,8 @@ actor AIService {
             city: city,
             weatherTempC: weatherTempC,
             weatherCondition: weatherCondition,
-            weatherHumidity: weatherHumidity
+            weatherHumidity: weatherHumidity,
+            healthBaselineSummary: healthBaselineSummary
         )
 
         let attachedImages = [tongueImage, faceImage].compactMap { $0 }

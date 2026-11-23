@@ -6,6 +6,35 @@
 
 ## [Unreleased] - develop
 
+### Added (四诊合参：细微体感与自定兼症补充)
+- 为 [`UserConstitutionProfile`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Models/UserConstitutionProfile.swift) 新增 `customSymptoms: [String]` 持久化字段，支持在首次四诊建档与画像编辑中记录个性化身体细节。
+- 升级 [`OnboardingFlowView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Onboarding/OnboardingFlowView.swift) Step 2 四诊辨证：
+  - 引入「细微体感与兼症补充（选填）」交互卡片，分设【咽喉口面】（晨起咽喉有痰/口干口苦等）、【手足出汗】（脚容易出汗/手心烦热出汗/手脚冰凉湿冷等）、【胸腹消化】、【睡眠精力】4 大高频生活化微症状分类胶囊，一键快速勾选。
+  - 提供自定义输入框与快捷添加，支持打字或语音口述任意细微体感，已选兼症支持随时点击删除。
+  - 在 Step 4 初诊医嘱总结中直观展示「已结合考量的兼症细节」，并在四诊合参诊断描述中重点回扣。
+- 升级 [`AIService`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/AI/AIService.swift)、[`AIPromptBuilder`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/AI/AIPromptBuilder.swift) 与 [`LocalContextPlanner`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/LocalContextPlanner.swift)：
+  - 当检测到兼症补充（如「早上有痰」、「脚容易出汗」）时，自动在第 2 层排疑生成极具针对性的辨证追问（如痰的白稀泡沫/黄稠、汗出的冷热手足温凉）。
+  - 在第 1 天的顺时行动卡片中点对点针对性回扣（早间顺时饮温化晨起痰湿、晚间温水泡脚彻底擦干足趾防受凉收敛足汗），并在 `reasoning` 中交代因果。
+- 升级 [`ProfileSheetView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/ProfileSheetView.swift) 与 [`ProfileAndSettingsView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/ProfileAndSettingsView.swift)：在长期画像面板中可随时查看、添加与移除关注的兼症，并作为日常调摄的重要依据。
+
+### Fixed
+- 修复语音口述授权后 App 卡死：音频 tap 回调不再每个 buffer 都 hop 到 MainActor 刷新 `@Observable`（改为桥接采样 + 节流），并加固识别错误忽略、启停重入与 `removeTap` 安全卸载。
+- 将语音电平/计时 UI 抽离为独立 `SpeechRecordingIndicator`，父页面仅观察录音启停态；电平更新改为 200ms + 阈值门限，降低 Canvas/FocusEngine 整页重绘压力（规避 Xcode Preview 侧崩溃诱因）。
+- 语音口述改为两段式：首次点击只申请麦克风/语音识别权限，批准后再点一次才开录；`AVAudioSession` 激活/停用移出主线程，消除 Hang Risk 卡顿告警。
+- 修复语音线程 `EXC_BREAKPOINT` 卡死：为 `SFSpeechAudioBufferRecognitionRequest.append` 增加开关门闩（禁止 `endAudio` 后再写入），`AVAudioEngine`/Session 全链路串行队列启停，并修正卸 tap 与取消识别的顺序。
+- 修复停止后再点开录时模拟器 HAL 报错（`AudioDeviceStop` / reconfig pending）：停录后保持 Session 温热、增加冷却窗口，并对硬件未就绪启动失败做一次自动重试。
+- 真机语音卡死：改用 iOS 27 异步 `activate`/`deactivate`（避免同步 `setActive` 堵主线程），启停串行化，并对识别 partial 结果做 300ms 节流。
+
+### Added (Phase 9 优先级 2：14 天 HealthKit 生理基线交叉验证)
+- 扩展 `HealthKitSyncService`：在同步今日步数/睡眠/体重之外，拉取近 14 天静息心率、HRV SDNN、睡眠均值与规律度、深睡、睡眠腕温偏差与经期趋势，并生成中医寒热虚实交叉验证提示（佐证，非确诊）。
+- 为 `DailyContextSnapshot` 新增 14 天基线持久化字段（`healthAvgRestingHR` / `healthAvgHRVSDNN` / `healthAvgSleepHours14d` / `healthSleepRegularityScore` / `healthWristTempDeviationC` / `healthMenstrualTrendNote` / `healthBaselineSummary`），同步注入 `AISnapshotContext` 与 Prompt。
+- 升级 `OnboardingFlowView` Step 1/3：支持读取并展示 14 天生理基线卡片；建档辨证与初诊方案生成纳入基线交叉验证。
+- 升级 `ContextEnvironmentSheet` 展示 14 天基线指标网格与交叉验证摘要；今日/我的页同步 HealthKit 时一并写入基线。
+
+### Changed (Phase 9 优先级 2)
+- 升级 `AIPromptBuilder` / `AIService` / `LocalContextPlanner`：建档追问、四诊合参与日常微调均参考 14 天基线；离线引擎可据心率/腕温/睡眠基线微调兼夹标签与温燥尺度，并小幅提升置信度。
+- 更新 `NSHealthShareUsageDescription` 说明涵盖 14 天生理趋势读取目的。
+
 ### Added (Phase 9 优先级 3 + 望面色：语音闻诊与自然光面色采集)
 - 新增 `SpeechDiagnosisService`（基于 Apple `Speech` + `AVAudioEngine`），支持中文实时流式语音转写、音量波形强度监测及轻量级声息停顿辅助提示，并在 `project.pbxproj` 补充 `NSMicrophoneUsageDescription` 与 `NSSpeechRecognitionUsageDescription` 权限说明。
 - 升级 `TongueCaptureSheet` 支持 `DiagnosticCaptureMode`（`.tongue` 舌象 / `.face` 素颜自然光面色），为建档与日常自检提供素颜面色光泽、浮肿与潮红辅助拍摄与照度质检。
@@ -46,9 +75,6 @@
 - 为 `UserConstitutionProfile` 新增 `constitutionConfidencePercent`、`assessmentMethod` 与 `needsCalibrationTrial` 字段；在 `TodayTimelineView` 复诊转段时自动根据反馈校准置信度。
 - 升级 `ContentView` 自动区分新用户建档与存量用户平滑进入；在 `ProfileSheetView` 展示置信度与「重新运行首次四诊合参建档引导」入口。
 - 更新 `.cursor/rules/auralife.mdc`，补充 Phase 9（含优先级 1～3）完整规划。
-
-### Planned (Phase 9 后续优先级)
-- **Phase 9 优先级 2**：扩展 `HealthKitSyncService` 读取近 14 天静息心率、HRV、睡眠规律与经期趋势，交叉验证寒热虚实。
 
 ### Added (Phase 8：体质画像动态演化与个人医案档案)
 - 新增 `ConstitutionEvolutionRecord` SwiftData 模型，按周期沉淀证型评估、治法总则、主体质分值趋势、演化总结与耐受反馈；在 `UserConstitutionProfile` 中新增 `toleranceNotes` 持久化字段并在 `MockDataSeeder` 注入初始建档基线。

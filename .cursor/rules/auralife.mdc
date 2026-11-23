@@ -16,7 +16,7 @@ alwaysApply: true
 - **网络与 AI 接入:** 原生 `URLSession` + Async/Await，支持 OpenAI/Claude/Gemini 兼容接口及 SSE (Server-Sent Events) 流式输出；强制使用 **Structured Outputs (JSON Schema)** 确保 LLM 返回的数据可直接解析为 Swift 模型。
 - **系统生态集成:** 
   - `WeatherKit` / `CoreLocation`: 自动获取当前城市气温与湿度（例如：识别出“深圳 24°C 晴”，自动放宽室外游泳限制）。
-  - `HealthKit`: 读取步数、睡眠时长、体重变化（支持如 176.5cm / 85kg 基础数据同步，减重期监测指标）。
+  - `HealthKit`: 读取步数、睡眠时长、体重变化；并扩展近 14 天静息心率、HRV、睡眠规律、腕温偏差与经期趋势，用于寒热虚实交叉验证。
   - `PhotosUI` / `Vision`: 支持上传舌象、体检报告或餐食照片，交由多模态 LLM 解析。
 
 ---
@@ -83,5 +83,5 @@ alwaysApply: true
 - **Phase 8 (体质画像动态演化与个人医案):** 记录每次周期结案的体质评分趋势与耐受反馈，反向更新 `UserConstitutionProfile` 并构建调理医案档案。
 - **Phase 9 (首次建档引导与四诊合参增强):**
   - *优先级 1（本次先行落地）*：Onboarding 首次建档引导流程（含示例体验出口）、自适应「4+2 十问歌」中医问诊、标准化舌象拍照引导（白平衡/光照质检 + 多模态特征解析）及「置信度 + 3 天以方测证试探校准」。
-  - *优先级 2（待续）*：扩展 `HealthKitSyncService` 读取近 14 天静息心率、HRV、睡眠规律与经期趋势，交叉验证寒热虚实。
-  - *优先级 3（待续）*：接入 Apple `Speech` 框架实现语音口述问诊与状态打卡。
+  - *优先级 2（已落地）*：扩展 `HealthKitSyncService` 读取近 14 天静息心率、HRV、睡眠规律、腕温偏差与经期趋势，交叉验证寒热虚实。
+  - *优先级 3（已落地）*：接入 Apple `Speech` 框架实现语音口述问诊与状态打卡；可选自然光素颜面色望诊。

@@ -16,6 +16,7 @@ struct ProfileSheetView: View {
 
     @State private var newDietTag: String = ""
     @State private var newFitnessTag: String = ""
+    @State private var newSymptomTag: String = ""
 
     private let diningOptions = ["居家做饭", "外卖", "食堂"]
 
@@ -25,6 +26,7 @@ struct ProfileSheetView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     bodyMetricsSection
                     constitutionTagsSection
+                    customSymptomsSection
                     evolutionTrendSection
                     preferencesSection
                     reportImportSection
@@ -148,6 +150,61 @@ struct ProfileSheetView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+    }
+
+    private var customSymptomsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("自诉兼症与细微体征", systemImage: "sparkles")
+                    .font(.headline)
+                    .foregroundStyle(AuraTheme.primaryText)
+                Spacer()
+                Text("\(profile.customSymptoms.count) 项关注")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(AuraTheme.sageGreen)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(AuraTheme.sageGreen.opacity(0.12), in: Capsule())
+            }
+
+            Text("这些兼症（如晨起有痰、脚容易出汗）会在日常顺时茶饮与睡前起居卡片中重点针对。")
+                .font(.caption)
+                .foregroundStyle(AuraTheme.secondaryText)
+
+            if !profile.customSymptoms.isEmpty {
+                FlowTagsView(tags: profile.customSymptoms, tint: AuraTheme.sageGreen) { tag in
+                    profile.customSymptoms.removeAll { $0 == tag }
+                }
+            }
+
+            HStack {
+                TextField("添加自定状况（如：脚容易出汗、晨起有痰）", text: $newSymptomTag)
+                    .font(.subheadline)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .submitLabel(.done)
+                    .onSubmit { addSymptomTag() }
+
+                Button("添加") {
+                    addSymptomTag()
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(AuraTheme.sageGreen)
+                .disabled(newSymptomTag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+    }
+
+    private func addSymptomTag() {
+        let trimmed = newSymptomTag.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !profile.customSymptoms.contains(trimmed) else { return }
+        profile.customSymptoms.append(trimmed)
+        newSymptomTag = ""
     }
 
     private var evolutionTrendSection: some View {

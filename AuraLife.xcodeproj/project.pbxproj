@@ -181,7 +181,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = AuraLife;
 				INFOPLIST_KEY_NSCameraUsageDescription = "用于自然光引导拍摄舌象或餐食照片，辅助中医辨证与饮食微调";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "用于读取今日步数、昨晚睡眠时长与体重变化，动态调整生活与减重规划";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "用于读取步数、睡眠、体重，以及近 14 天静息心率、HRV、腕温与经期趋势，交叉验证寒热虚实并动态调整生活规划";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于获取当前城市气温、湿度与天气，动态调整户外运动与饮食建议";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "用于录制语音口述身体感受，辅助中医闻诊与状态打卡";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于选择舌象、餐食或第三方体质报告截图";
@@ -218,7 +218,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = AuraLife;
 				INFOPLIST_KEY_NSCameraUsageDescription = "用于自然光引导拍摄舌象或餐食照片，辅助中医辨证与饮食微调";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "用于读取今日步数、昨晚睡眠时长与体重变化，动态调整生活与减重规划";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "用于读取步数、睡眠、体重，以及近 14 天静息心率、HRV、腕温与经期趋势，交叉验证寒热虚实并动态调整生活规划";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于获取当前城市气温、湿度与天气，动态调整户外运动与饮食建议";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "用于录制语音口述身体感受，辅助中医闻诊与状态打卡";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于选择舌象、餐食或第三方体质报告截图";

@@ -96,6 +96,35 @@ struct OnboardingFlowView: View {
         )
     ]
 
+    private struct MicroSymptomCategory: Identifiable {
+        let id: String
+        let title: String
+        let symptoms: [String]
+    }
+
+    private let microSymptomCategories: [MicroSymptomCategory] = [
+        MicroSymptomCategory(
+            id: "throat_head",
+            title: "咽喉与口面",
+            symptoms: ["晨起咽喉有痰", "晨起口干口苦", "刷牙偶有干呕", "晨起眼睑浮肿"]
+        ),
+        MicroSymptomCategory(
+            id: "limbs_sweat",
+            title: "手足与出汗",
+            symptoms: ["脚容易出汗", "手心烦热出汗", "手脚冰凉湿冷", "夜间睡眠盗汗"]
+        ),
+        MicroSymptomCategory(
+            id: "belly_digestion",
+            title: "胸腹与消化",
+            symptoms: ["饭后容易腹胀", "受凉易腹痛便溏", "容易嗳气打嗝", "胃脘偶有隐痛"]
+        ),
+        MicroSymptomCategory(
+            id: "energy_sleep",
+            title: "睡眠与精力",
+            symptoms: ["吹空调颈肩发紧", "午后头重困倦", "多梦易醒难深睡", "早起身体沉重"]
+        )
+    ]
+
     private let dietaryPresets = [
         "忌生冷冰饮", "忌寒凉海鲜", "少油腻甜食", "少辛辣刺激", "偏爱温热汤羹",
         "乳糖不耐/忌牛奶", "不吃牛羊肉", "忌香菜/葱蒜", "清淡素食倾向", "控糖低升糖"
@@ -120,10 +149,15 @@ struct OnboardingFlowView: View {
     @State private var constraintNote: String = ""
     @State private var isSyncingHealthWeight: Bool = false
     @State private var healthFillMessage: String?
+    @State private var healthBaseline: HealthKitBaselineTrend = .empty
+    @State private var isSyncingHealthBaseline: Bool = false
+    @State private var healthBaselineStatusMessage: String?
 
     // Step 2
     @State private var diagnosisMode: DiagnosisMode = .adaptiveInquiry
     @State private var baseAnswers: [String: [String]] = [:]
+    @State private var selectedCustomSymptoms: [String] = []
+    @State private var newCustomSymptom: String = ""
     @State private var followUpResponse: AIOnboardingFollowUpResponse?
     @State private var followUpAnswers: [String: String] = [:]
     @State private var isCheckingFollowUp: Bool = false
@@ -296,7 +330,7 @@ struct OnboardingFlowView: View {
                     Spacer()
                     Button {
                         Task {
-                            await prefillWeightFromHealthKit()
+                            await syncHealthBaselineInOnboarding(preferWeightPrefill: true)
                         }
                     } label: {
                         HStack(spacing: 4) {
@@ -306,7 +340,7 @@ struct OnboardingFlowView: View {
                                 Image(systemName: "heart.fill")
                                     .font(.caption2)
                             }
-                            Text("读取健康体重")
+                            Text(healthBaseline.hasMeaningfulData ? "已同步健康基线" : "读取健康基线")
                                 .font(.caption.weight(.medium))
                         }
                         .foregroundStyle(AuraTheme.inkSlate)
@@ -327,6 +361,10 @@ struct OnboardingFlowView: View {
                     Text(healthFillMessage)
                         .font(.caption)
                         .foregroundStyle(AuraTheme.sageGreen)
+                }
+
+                if healthBaseline.hasMeaningfulData {
+                    onboardingHealthBaselineCard(compact: true)
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -470,6 +508,8 @@ struct OnboardingFlowView: View {
                     }
                 }
 
+                microSymptomSupplementCard
+
                 if let followUpResponse, followUpResponse.needFollowUp {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 8) {
@@ -504,6 +544,7 @@ struct OnboardingFlowView: View {
                 }
             } else {
                 reportImportCard
+                microSymptomSupplementCard
             }
 
             voiceInquiryCard
@@ -674,6 +715,150 @@ struct OnboardingFlowView: View {
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
     }
 
+    private var microSymptomSupplementCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label("细微体感与身体兼症补充（选填）", systemImage: "sparkle.magnifyingglass")
+                    .font(.headline)
+                    .foregroundStyle(AuraTheme.primaryText)
+
+                Spacer()
+
+                if !selectedCustomSymptoms.isEmpty {
+                    Text("已纳入 \(selectedCustomSymptoms.count) 项")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(AuraTheme.sageGreen)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(AuraTheme.sageGreen.opacity(0.14), in: Capsule())
+                }
+            }
+
+            Text("中医讲「见微知著」。若有晨起有痰、脚心出汗、吹风易受凉等具体细节，点选或输入后系统将做脏腑归类，并在第 2 层排疑追问与定制茶饮中重点关照。")
+                .font(.caption)
+                .foregroundStyle(AuraTheme.secondaryText)
+
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(microSymptomCategories) { category in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(category.title)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(AuraTheme.secondaryText.opacity(0.85))
+
+                        FlowLayout(spacing: 8, lineSpacing: 8) {
+                            ForEach(category.symptoms, id: \.self) { symptom in
+                                let isSelected = selectedCustomSymptoms.contains(symptom)
+                                Button {
+                                    toggleCustomSymptom(symptom)
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: isSelected ? "checkmark.circle.fill" : "plus.circle")
+                                            .font(.caption2)
+                                        Text(symptom)
+                                            .font(.caption.weight(.medium))
+                                    }
+                                    .foregroundStyle(isSelected ? .white : AuraTheme.primaryText)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 7)
+                                    .background(
+                                        isSelected ? AuraTheme.sageGreen : AuraTheme.subtleSurface,
+                                        in: Capsule()
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+
+            HStack(spacing: 8) {
+                TextField("自定义添加（如：冬天脚汗发凉、后背怕风）", text: $newCustomSymptom)
+                    .font(.subheadline)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .submitLabel(.done)
+                    .onSubmit { addCustomSymptom() }
+
+                Button("添加") {
+                    addCustomSymptom()
+                }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(AuraTheme.sageGreen)
+                .disabled(newCustomSymptom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            if !selectedCustomSymptoms.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("已选兼症线索（点击可移除）：")
+                        .font(.caption2)
+                        .foregroundStyle(AuraTheme.secondaryText)
+
+                    FlowLayout(spacing: 6, lineSpacing: 6) {
+                        ForEach(selectedCustomSymptoms, id: \.self) { symptom in
+                            Button {
+                                removeCustomSymptom(symptom)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(symptom)
+                                        .font(.caption2.weight(.medium))
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 9, weight: .bold))
+                                }
+                                .foregroundStyle(AuraTheme.warmGinger)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(AuraTheme.warmGinger.opacity(0.13), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.top, 2)
+            }
+        }
+        .padding(16)
+        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+    }
+
+    private func toggleCustomSymptom(_ symptom: String) {
+        HapticFeedback.impact(.light)
+        withAnimation(.easeInOut(duration: 0.16)) {
+            if let index = selectedCustomSymptoms.firstIndex(of: symptom) {
+                selectedCustomSymptoms.remove(at: index)
+            } else {
+                selectedCustomSymptoms.append(symptom)
+            }
+            followUpResponse = nil
+            followUpAnswers.removeAll()
+        }
+    }
+
+    private func addCustomSymptom() {
+        let trimmed = newCustomSymptom.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        HapticFeedback.impact(.light)
+        withAnimation(.easeInOut(duration: 0.16)) {
+            if !selectedCustomSymptoms.contains(trimmed) {
+                selectedCustomSymptoms.append(trimmed)
+            }
+            newCustomSymptom = ""
+            followUpResponse = nil
+            followUpAnswers.removeAll()
+        }
+    }
+
+    private func removeCustomSymptom(_ symptom: String) {
+        HapticFeedback.impact(.light)
+        withAnimation(.easeInOut(duration: 0.16)) {
+            selectedCustomSymptoms.removeAll { $0 == symptom }
+            followUpResponse = nil
+            followUpAnswers.removeAll()
+        }
+    }
+
     private var reportImportCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -806,28 +991,7 @@ struct OnboardingFlowView: View {
                 .font(.caption)
                 .foregroundStyle(AuraTheme.secondaryText)
 
-            if speechService.isRecording {
-                HStack(spacing: 10) {
-                    Circle()
-                        .fill(Color.red)
-                        .frame(width: 8, height: 8)
-                    Text(String(format: "正在聆听口述 %.1fs…", speechService.elapsedSeconds))
-                        .font(.caption.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(AuraTheme.primaryText)
-
-                    GeometryReader { geo in
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(AuraTheme.sageGreen.opacity(0.25))
-                            .overlay(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(AuraTheme.sageGreen)
-                                    .frame(width: max(6, geo.size.width * speechService.normalizedLevel))
-                            }
-                    }
-                    .frame(height: 8)
-                }
-                .padding(.vertical, 4)
-            }
+            SpeechRecordingIndicator()
 
             if !voiceTranscript.isEmpty {
                 TextField("语音转写内容（可直接微调修改）", text: $voiceTranscript, axis: .vertical)
@@ -841,6 +1005,12 @@ struct OnboardingFlowView: View {
                 Text(summary)
                     .font(.caption2)
                     .foregroundStyle(AuraTheme.inkSlate)
+            }
+
+            if let hint = speechService.statusHint, !hint.isEmpty {
+                Text(hint)
+                    .font(.caption2)
+                    .foregroundStyle(AuraTheme.sageGreen)
             }
 
             if let err = speechService.errorMessage {
@@ -861,8 +1031,8 @@ struct OnboardingFlowView: View {
                     }
                 } label: {
                     Label(
-                        speechService.isRecording ? "停止口述" : (voiceTranscript.isEmpty ? "开始语音口述" : "重新语音口述"),
-                        systemImage: speechService.isRecording ? "stop.circle.fill" : "mic.fill"
+                        speechService.actionButtonTitle,
+                        systemImage: speechService.actionSystemImage
                     )
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
@@ -870,6 +1040,8 @@ struct OnboardingFlowView: View {
                     .padding(.vertical, 10)
                     .background(speechService.isRecording ? Color.red.opacity(0.85) : AuraTheme.inkSlate, in: Capsule())
                 }
+                .disabled(speechService.isActionBusy)
+                .opacity(speechService.isActionBusy ? 0.7 : 1)
 
                 if !voiceTranscript.isEmpty && !speechService.isRecording {
                     Button("清空") {
@@ -1022,6 +1194,56 @@ struct OnboardingFlowView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
+                    Label("14 天 HealthKit 生理基线", systemImage: "heart.text.square.fill")
+                        .font(.headline)
+                        .foregroundStyle(AuraTheme.primaryText)
+                    Spacer()
+                    Text(healthBaseline.hasMeaningfulData ? "已就绪" : "可选")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(healthBaseline.hasMeaningfulData ? AuraTheme.sageGreen : AuraTheme.secondaryText)
+                }
+
+                Text("读取近两周静息心率、HRV、睡眠规律、腕温与经期趋势，用于交叉验证寒热虚实（不作单独诊断）。")
+                    .font(.caption)
+                    .foregroundStyle(AuraTheme.secondaryText)
+
+                Button {
+                    Task {
+                        await syncHealthBaselineInOnboarding(preferWeightPrefill: false)
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        if isSyncingHealthBaseline {
+                            ProgressView().controlSize(.mini).tint(.white)
+                        } else {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                        }
+                        Text(isSyncingHealthBaseline ? "正在同步 14 天基线…" : (healthBaseline.hasMeaningfulData ? "重新同步生理基线" : "授权并同步 14 天生理基线"))
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .background(AuraTheme.inkSlate, in: Capsule())
+                }
+                .disabled(isSyncingHealthBaseline)
+
+                if healthBaseline.hasMeaningfulData {
+                    onboardingHealthBaselineCard(compact: false)
+                }
+
+                if let healthBaselineStatusMessage {
+                    Text(healthBaselineStatusMessage)
+                        .font(.caption)
+                        .foregroundStyle(AuraTheme.sageGreen)
+                }
+            }
+            .padding(16)
+            .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
                     Label("关键时段温和提醒", systemImage: "bell.badge.fill")
                         .font(.headline)
                         .foregroundStyle(AuraTheme.primaryText)
@@ -1147,6 +1369,24 @@ struct OnboardingFlowView: View {
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
                                 .background(AuraTheme.warmGinger.opacity(0.13), in: Capsule())
+                        }
+                    }
+
+                    if !selectedCustomSymptoms.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("已结合考量的兼症细节：")
+                                .font(.caption2)
+                                .foregroundStyle(AuraTheme.secondaryText)
+                            FlowLayout(spacing: 6, lineSpacing: 6) {
+                                ForEach(selectedCustomSymptoms, id: \.self) { sym in
+                                    Text(sym)
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(AuraTheme.sageGreen)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(AuraTheme.sageGreen.opacity(0.12), in: Capsule())
+                                }
+                            }
                         }
                     }
 
@@ -1313,7 +1553,7 @@ struct OnboardingFlowView: View {
 
         case .diagnosis:
             if speechService.isRecording {
-                speechService.stopRecording()
+                await speechService.stopRecordingAndWait()
                 voiceAcousticSummary = speechService.acousticSummary
             }
             if diagnosisMode == .adaptiveInquiry && followUpResponse == nil {
@@ -1326,6 +1566,7 @@ struct OnboardingFlowView: View {
                         weightKG: weightKG,
                         targetWeightKG: targetWeightKG,
                         baseAnswers: orderedBase,
+                        customSymptoms: selectedCustomSymptoms,
                         voiceTranscript: voiceTranscript,
                         acousticSummary: voiceAcousticSummary ?? speechService.acousticSummary,
                         reportText: reportText,
@@ -1333,7 +1574,8 @@ struct OnboardingFlowView: View {
                         hasFaceImage: faceImage != nil,
                         city: city,
                         weatherTempC: weatherTempC,
-                        weatherCondition: weatherCondition
+                        weatherCondition: weatherCondition,
+                        healthBaselineSummary: healthBaseline.hasMeaningfulData ? healthBaseline.promptLine : ""
                     )
                     if result.payload.needFollowUp && !result.payload.questions.isEmpty {
                         withAnimation(.spring(response: 0.34, dampingFraction: 0.85)) {
@@ -1405,6 +1647,13 @@ struct OnboardingFlowView: View {
                 }
             }
         }
+        if !selectedCustomSymptoms.isEmpty {
+            all.append(OnboardingInquiryAnswer(
+                id: "custom_micro_symptoms",
+                question: "自诉兼症与细微体征",
+                answer: selectedCustomSymptoms.joined(separator: "、")
+            ))
+        }
         let trimmedNote = constraintNote.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedNote.isEmpty {
             all.append(OnboardingInquiryAnswer(id: "extra_constraint", question: "个人特殊限制与设备补充", answer: trimmedNote))
@@ -1429,6 +1678,7 @@ struct OnboardingFlowView: View {
                 diningEnvironment: diningEnvironment,
                 dietaryPreferences: selectedDietPrefs,
                 fitnessPreferences: selectedFitnessPrefs,
+                customSymptoms: selectedCustomSymptoms,
                 allAnswers: orderedAllAnswers(),
                 voiceTranscript: voiceTranscript,
                 acousticSummary: voiceAcousticSummary ?? speechService.acousticSummary,
@@ -1439,6 +1689,7 @@ struct OnboardingFlowView: View {
                 weatherTempC: weatherTempC,
                 weatherCondition: weatherCondition,
                 weatherHumidity: weatherHumidity,
+                healthBaselineSummary: healthBaseline.hasMeaningfulData ? healthBaseline.promptLine : "",
                 onStreamProgress: { progress in
                     Task { @MainActor in
                         streamingStatus = progress
@@ -1460,7 +1711,8 @@ struct OnboardingFlowView: View {
             diagnosisMode == .adaptiveInquiry ? "4+2辨证" : "报告导入",
             !voiceTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "语音" : nil,
             tongueImage != nil ? "舌象" : nil,
-            faceImage != nil ? "面色" : nil
+            faceImage != nil ? "面色" : nil,
+            healthBaseline.hasMeaningfulData ? "14天体征基线" : nil
         ].compactMap { $0 }
 
         let trimmedNote = constraintNote.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1474,6 +1726,7 @@ struct OnboardingFlowView: View {
             weightKG: weightKG,
             targetWeightKG: targetWeightKG,
             constitutionTags: response.allConstitutionTags,
+            customSymptoms: selectedCustomSymptoms,
             dietaryPreferences: selectedDietPrefs,
             fitnessPreferences: selectedFitnessPrefs,
             toleranceNotes: initialTolerance,
@@ -1527,6 +1780,14 @@ struct OnboardingFlowView: View {
             weatherWindSpeedKmh: weatherWindKmh,
             weatherSource: weatherSource,
             solarTermName: solar.name,
+            healthLatestWeightKG: weightKG,
+            healthAvgRestingHR: healthBaseline.avgRestingHeartRateBPM,
+            healthAvgHRVSDNN: healthBaseline.avgHRVSDNNMs,
+            healthAvgSleepHours14d: healthBaseline.avgSleepHours,
+            healthSleepRegularityScore: healthBaseline.sleepRegularityScore,
+            healthWristTempDeviationC: healthBaseline.avgWristTempDeviationC,
+            healthMenstrualTrendNote: healthBaseline.menstrualTrendNote ?? "",
+            healthBaselineSummary: healthBaseline.hasMeaningfulData ? healthBaseline.promptLine : "",
             userReportedSymptoms: [],
             recoveryPhase: phase.badgeText(for: .now),
             therapeuticPrinciple: phase.therapeuticPrinciple,
@@ -1582,17 +1843,87 @@ struct OnboardingFlowView: View {
         records.forEach { modelContext.delete($0) }
     }
 
-    private func prefillWeightFromHealthKit() async {
-        isSyncingHealthWeight = true
-        defer { isSyncingHealthWeight = false }
+    private func syncHealthBaselineInOnboarding(preferWeightPrefill: Bool) async {
+        if preferWeightPrefill {
+            isSyncingHealthWeight = true
+        } else {
+            isSyncingHealthBaseline = true
+        }
+        defer {
+            isSyncingHealthWeight = false
+            isSyncingHealthBaseline = false
+        }
 
         let data = await HealthKitSyncService.shared.syncTodayMetrics()
-        if let weight = data.latestWeightKG {
-            weightKG = weight
-            healthFillMessage = String(format: "已从 Apple 健康读取当前体重：%.1f kg", weight)
-        } else {
-            healthFillMessage = data.statusMessage
+        healthBaseline = data.baseline
+
+        if preferWeightPrefill {
+            if let weight = data.latestWeightKG {
+                weightKG = weight
+                healthFillMessage = data.baseline.hasMeaningfulData
+                    ? String(format: "已读取体重 %.1f kg，并同步 14 天生理基线", weight)
+                    : String(format: "已从 Apple 健康读取当前体重：%.1f kg", weight)
+            } else {
+                healthFillMessage = data.statusMessage
+            }
         }
+
+        healthBaselineStatusMessage = data.baseline.hasMeaningfulData
+            ? data.baseline.summaryLine
+            : data.statusMessage
+    }
+
+    @ViewBuilder
+    private func onboardingHealthBaselineCard(compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !compact {
+                Text(healthBaseline.summaryLine)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AuraTheme.primaryText)
+            }
+
+            HStack(spacing: 8) {
+                baselineChip(
+                    title: "心率",
+                    value: healthBaseline.avgRestingHeartRateBPM.map { String(format: "%.0f", $0) } ?? "—"
+                )
+                baselineChip(
+                    title: "HRV",
+                    value: healthBaseline.avgHRVSDNNMs.map { String(format: "%.0f", $0) } ?? "—"
+                )
+                baselineChip(
+                    title: "睡眠",
+                    value: healthBaseline.avgSleepHours.map { String(format: "%.1fh", $0) } ?? "—"
+                )
+                baselineChip(
+                    title: "规律",
+                    value: healthBaseline.sleepRegularityScore.map { String(format: "%.0f", $0) } ?? "—"
+                )
+            }
+
+            if !compact, let firstHint = healthBaseline.tcmCrossValidationHints.first {
+                Text(firstHint)
+                    .font(.caption2)
+                    .foregroundStyle(AuraTheme.inkSlate)
+                    .lineLimit(3)
+            }
+        }
+        .padding(compact ? 10 : 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func baselineChip(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(AuraTheme.secondaryText)
+            Text(value)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AuraTheme.primaryText)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func fetchWeatherInOnboarding() async {

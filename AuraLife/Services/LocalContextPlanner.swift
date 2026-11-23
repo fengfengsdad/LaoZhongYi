@@ -487,6 +487,14 @@ enum LocalContextPlanner {
             }
         }
 
+        let baseline = snapshot.healthBaselineSummary
+        if baseline.contains("睡眠均值") || baseline.contains("作息波动偏大") {
+            isAcute = true
+            if !symptoms.contains("近14天睡眠基线偏弱") {
+                symptoms.append("近14天睡眠基线偏弱")
+            }
+        }
+
         if hasAttachedImage {
             switch photoIntent {
             case .tongue:
@@ -1400,6 +1408,7 @@ enum LocalContextPlanner {
 
     static func offlineOnboardingFollowUp(
         baseAnswers: [OnboardingInquiryAnswer],
+        customSymptoms: [String] = [],
         voiceTranscript: String = "",
         reportText: String,
         hasTongueImage: Bool,
@@ -1413,8 +1422,27 @@ enum LocalContextPlanner {
             )
         }
 
-        let joined = "\(baseAnswers.map(\.answer).joined(separator: " ")) \(voiceTranscript)"
+        let joined = "\(baseAnswers.map(\.answer).joined(separator: " ")) \(voiceTranscript) \(customSymptoms.joined(separator: " "))"
         var questions: [AITriageQuestionPayload] = []
+
+        if joined.contains("痰") {
+            questions.append(
+                AITriageQuestionPayload(
+                    id: "phlegm_quality",
+                    question: "晨起或平时的痰，其颜色与质地更接近以下哪种？",
+                    options: ["白稀呈泡沫状（脾虚寒湿）", "黄稠不易咳出（痰热内蕴）", "白黏量少咽干（燥痰阴虚）"]
+                )
+            )
+        }
+        if joined.contains("脚") || joined.contains("汗") {
+            questions.append(
+                AITriageQuestionPayload(
+                    id: "sweat_nature",
+                    question: "脚容易出汗时，四肢与手脚掌的温度通常更偏向哪种？",
+                    options: ["脚汗多但手脚冰凉湿冷", "手足心烦热且容易冒汗", "温度正常，仅运动/鞋袜闷热时出汗"]
+                )
+            )
+        }
 
         if joined.contains("上热下寒")
             || joined.contains("下面却怕冷")
@@ -1447,7 +1475,9 @@ enum LocalContextPlanner {
         let limited = Array(questions.prefix(2))
         return AIOnboardingFollowUpResponse(
             needFollowUp: !limited.isEmpty,
-            reasoningHint: "为排除「寒热交错」与「温补耐受差异」，请再确认 \(limited.count) 个关键辨证问题：",
+            reasoningHint: customSymptoms.isEmpty
+                ? "为排除「寒热交错」与「温补耐受差异」，请再确认 \(limited.count) 个关键辨证问题："
+                : "已结合您自述的兼症线索，请再确认 \(limited.count) 个关键辨证细节以定性病机：",
             questions: limited
         )
     }
@@ -1459,6 +1489,7 @@ enum LocalContextPlanner {
         diningEnvironment: String,
         dietaryPreferences: [String],
         fitnessPreferences: [String],
+        customSymptoms: [String] = [],
         allAnswers: [OnboardingInquiryAnswer],
         voiceTranscript: String = "",
         acousticSummary: String? = nil,
@@ -1468,11 +1499,13 @@ enum LocalContextPlanner {
         city: String,
         weatherTempC: Double,
         weatherCondition: String,
-        weatherHumidity: Double = 68.0
+        weatherHumidity: Double = 68.0,
+        healthBaselineSummary: String = ""
     ) -> AIOnboardingConstitutionResponse {
         let trimmedReport = reportText.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedVoice = voiceTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
-        let joinedAnswers = "\(allAnswers.map(\.answer).joined(separator: " ")) \(trimmedVoice) \(acousticSummary ?? "")"
+        let trimmedBaseline = healthBaselineSummary.trimmingCharacters(in: .whitespacesAndNewlines)
+        let joinedAnswers = "\(allAnswers.map(\.answer).joined(separator: " ")) \(trimmedVoice) \(acousticSummary ?? "") \(trimmedBaseline) \(customSymptoms.joined(separator: " "))"
 
         let parsed = trimmedReport.isEmpty ? nil : ConstitutionReportParser.parse(text: trimmedReport)
         let bmi = heightCM > 0 ? weightKG / pow(heightCM / 100.0, 2) : 24.0
@@ -1561,7 +1594,42 @@ enum LocalContextPlanner {
             secondary.append("轻微气虚")
         }
 
-        // 计算置信度：基础 66%，+ 报告 18%，+ 舌象 14%，+ 面色 8%，+ 语音口述 6%，+ 深度追问 6%
+        // HealthKit 14 天基线交叉验证：仅作佐证调节，不单独改主体质。
+        let suggestsInternalHeat = trimmedBaseline.contains("内热")
+            || trimmedBaseline.contains("阴虚")
+            || trimmedBaseline.contains("腕温偏高")
+            || trimmedBaseline.contains("心率偏高")
+        let suggestsYangDeficiency = trimmedBaseline.contains("阳虚")
+            || trimmedBaseline.contains("阳气不足")
+            || trimmedBaseline.contains("腕温偏低")
+            || trimmedBaseline.contains("心率偏低")
+        let suggestsPoorRecovery = trimmedBaseline.contains("睡眠均值")
+            || trimmedBaseline.contains("作息波动")
+            || trimmedBaseline.contains("深睡偏少")
+            || trimmedBaseline.contains("HRV 显著偏低")
+            || trimmedBaseline.contains("HRV偏低")
+
+        if suggestsInternalHeat && primary.contains("阳虚") {
+            secondary.append("兼夹虚热待辨")
+            principle = "温阳勿过燥、兼顾潜阳安神，忌纯姜大补"
+            if !isWarmHumid {
+                morningDrink = ("温热小米百合粥配鸡蛋 + 餐后陈皮茯苓平调饮", "先吃温粥垫胃；餐后陈皮 3g + 茯苓 5g，暂减纯姜片观察口干。", "心率/腕温提示内热苗头，温阳宜缓。")
+            }
+        } else if suggestsYangDeficiency && primary.contains("湿热") {
+            secondary.append("清利勿过寒")
+            principle = "清利湿热兼顾护阳，忌过寒生冷伤中"
+        } else if suggestsYangDeficiency && !secondary.contains("轻微气虚") && (primary.contains("痰湿") || primary.contains("气虚")) {
+            secondary.append("轻微气虚")
+        }
+
+        if suggestsInternalHeat && (primary.contains("湿热") || primary.contains("阴虚")) && !secondary.contains("轻度内热") {
+            secondary.append("轻度内热")
+        }
+        if suggestsPoorRecovery && !secondary.contains("睡眠恢复偏弱") {
+            secondary.append("睡眠恢复偏弱")
+        }
+
+        // 计算置信度：基础 66%，+ 报告 18%，+ 舌象 14%，+ 面色 8%，+ 语音口述 6%，+ 深度追问 6%，+ 14天基线 5%
         var confidence = 66
         if parsed != nil && !(parsed?.constitutionTags.isEmpty ?? true) {
             confidence += 18
@@ -1577,6 +1645,9 @@ enum LocalContextPlanner {
         }
         if allAnswers.count >= 5 {
             confidence += 6
+        }
+        if !trimmedBaseline.isEmpty && !trimmedBaseline.contains("暂无") {
+            confidence += 5
         }
         confidence = min(94, confidence)
 
@@ -1605,13 +1676,32 @@ enum LocalContextPlanner {
             )
         }
 
+        let lifestyleCard: AIPlannedCardPayload
+        if joinedAnswers.contains("脚") || joinedAnswers.contains("汗") {
+            lifestyleCard = AIPlannedCardPayload(
+                category: "lifestyle",
+                timeSlot: "晚上 21:30",
+                title: "温水泡脚(彻底擦干) + 睡前控水",
+                actionDetail: "40°C 温水泡脚 15 分钟至微润即止，出水务必用干毛巾擦干脚趾缝，避免湿凉滞留与受寒。",
+                reasoning: "引火归元收敛足汗，改善下焦气血微循环。"
+            )
+        } else {
+            lifestyleCard = AIPlannedCardPayload(
+                category: "lifestyle",
+                timeSlot: "晚上 21:30",
+                title: "温水泡脚 + 睡前 2 小时控水",
+                actionDetail: "40°C 温水泡脚 15 分钟至微润即止，23:00 前熄灯并记录今日体感。",
+                reasoning: "稳住夜间脾运与睡眠节律，助前3天试探校准。"
+            )
+        }
+
         let rawCards = [
             AIPlannedCardPayload(
                 category: "diet",
                 timeSlot: "上午 08:00-09:00",
                 title: morningDrink.0,
                 actionDetail: morningDrink.1,
-                reasoning: morningDrink.2
+                reasoning: joinedAnswers.contains("痰") ? "\(morningDrink.2) 兼顾温化晨起痰湿。" : morningDrink.2
             ),
             AIPlannedCardPayload(
                 category: "diet",
@@ -1628,13 +1718,7 @@ enum LocalContextPlanner {
                 actionDetail: dinnerMeal.1,
                 reasoning: dinnerMeal.2
             ),
-            AIPlannedCardPayload(
-                category: "lifestyle",
-                timeSlot: "晚上 21:30",
-                title: "温水泡脚 + 睡前 2 小时控水",
-                actionDetail: "40°C 温水泡脚 15 分钟至微润即止，23:00 前熄灯并记录今日体感。",
-                reasoning: "稳住夜间脾运与睡眠节律，助前3天试探校准。"
-            )
+            lifestyleCard
         ]
 
         let cards = rawCards.map {
@@ -1704,13 +1788,18 @@ enum LocalContextPlanner {
             )
         }
 
+        var tailoredDiagnosis = plainDiagnosis
+        if !customSymptoms.isEmpty {
+            tailoredDiagnosis += " 同时已重点针对您自述的兼症「\(customSymptoms.joined(separator: "、"))」进行脏腑溯源与顺时调摄。"
+        }
+
         return AIOnboardingConstitutionResponse(
             primaryConstitution: primary,
             secondaryTags: secondary,
             confidencePercent: confidence,
             needsThreeDayTrial: needsTrial,
             clinicalSummary: "初诊倾向「\(primary)」\(secondary.isEmpty ? "" : "兼\(secondary.joined(separator: "、"))")（置信度 \(confidence)%）。\(trialHint)",
-            plainDiagnosis: plainDiagnosis,
+            plainDiagnosis: tailoredDiagnosis,
             strategyOverview: strategyOverview,
             expectedTimeline: expectedTimeline,
             suggestedPhaseSpec: AIRegimenPhasePayload(

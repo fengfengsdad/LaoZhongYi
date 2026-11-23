@@ -234,6 +234,47 @@ struct ContextEnvironmentSheet: View {
                 )
             }
 
+            Text("近 14 天生理基线（寒热虚实交叉验证）")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AuraTheme.secondaryText)
+                .padding(.top, 4)
+
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                healthMetricTile(
+                    title: "静息心率",
+                    value: snapshot.healthAvgRestingHR.map { String(format: "%.0f bpm", $0) } ?? "—"
+                )
+                healthMetricTile(
+                    title: "HRV SDNN",
+                    value: snapshot.healthAvgHRVSDNN.map { String(format: "%.0f ms", $0) } ?? "—"
+                )
+                healthMetricTile(
+                    title: "睡眠均值",
+                    value: snapshot.healthAvgSleepHours14d.map { String(format: "%.1f h", $0) } ?? "—"
+                )
+                healthMetricTile(
+                    title: "作息规律",
+                    value: snapshot.healthSleepRegularityScore.map { String(format: "%.0f 分", $0) } ?? "—"
+                )
+                healthMetricTile(
+                    title: "腕温偏差",
+                    value: snapshot.healthWristTempDeviationC.map { String(format: "%+.2f °C", $0) } ?? "—"
+                )
+                healthMetricTile(
+                    title: "经期趋势",
+                    value: snapshot.healthMenstrualTrendNote.isEmpty ? "—" : snapshot.healthMenstrualTrendNote
+                )
+            }
+
+            if !snapshot.healthBaselineSummary.isEmpty {
+                Text(snapshot.healthBaselineSummary)
+                    .font(.caption2)
+                    .foregroundStyle(AuraTheme.inkSlate)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+
             if let statusMessage {
                 Text(statusMessage)
                     .font(.caption)

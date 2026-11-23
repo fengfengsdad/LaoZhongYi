@@ -153,6 +153,14 @@ struct ProfileAndSettingsView: View {
                         .padding(.vertical, 4)
                         .background(AuraTheme.warmGinger.opacity(0.12), in: Capsule())
                 }
+                ForEach(profile.customSymptoms, id: \.self) { symptom in
+                    Text(symptom)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(AuraTheme.inkSlate)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(AuraTheme.inkSlate.opacity(0.1), in: Capsule())
+                }
                 Text("就餐：\(profile.diningEnvironment)")
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(AuraTheme.sageGreen)
@@ -324,15 +332,16 @@ struct ProfileAndSettingsView: View {
     private func syncHealthKit() async -> String {
         let health = await HealthKitSyncService.shared.syncTodayMetrics()
         if let today = todaySnapshot {
-            today.healthStepCount = health.stepsToday
-            today.healthSleepHours = health.sleepHoursLastNight
-            today.healthLatestWeightKG = health.latestWeightKG
+            today.applyHealthKitSnapshot(health)
         }
         if let weight = health.latestWeightKG, let profile = activeProfile {
             profile.weightKG = weight
             profile.updatedAt = .now
         }
         try? modelContext.save()
+        if health.baseline.hasMeaningfulData {
+            return "\(health.statusMessage)\n\(health.baseline.summaryLine)"
+        }
         return health.statusMessage
     }
 

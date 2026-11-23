@@ -462,15 +462,16 @@ struct TodayTimelineView: View {
     private func syncHealthKitMetrics() async -> String {
         let health = await HealthKitSyncService.shared.syncTodayMetrics()
         if let todaySnapshot = orderedSnapshots.first {
-            todaySnapshot.healthStepCount = health.stepsToday
-            todaySnapshot.healthSleepHours = health.sleepHoursLastNight
-            todaySnapshot.healthLatestWeightKG = health.latestWeightKG
+            todaySnapshot.applyHealthKitSnapshot(health)
         }
         if let weight = health.latestWeightKG, let profile = activeProfile {
             profile.weightKG = weight
             profile.updatedAt = .now
         }
         try? modelContext.save()
+        if health.baseline.hasMeaningfulData {
+            return "\(health.statusMessage)\n\(health.baseline.summaryLine)"
+        }
         return health.statusMessage
     }
 
@@ -916,6 +917,13 @@ struct TodayTimelineView: View {
             healthStepCount: template.healthStepCount,
             healthSleepHours: template.healthSleepHours,
             healthLatestWeightKG: template.healthLatestWeightKG,
+            healthAvgRestingHR: template.healthAvgRestingHR,
+            healthAvgHRVSDNN: template.healthAvgHRVSDNN,
+            healthAvgSleepHours14d: template.healthAvgSleepHours14d,
+            healthSleepRegularityScore: template.healthSleepRegularityScore,
+            healthWristTempDeviationC: template.healthWristTempDeviationC,
+            healthMenstrualTrendNote: template.healthMenstrualTrendNote,
+            healthBaselineSummary: template.healthBaselineSummary,
             userReportedSymptoms: template.userReportedSymptoms,
             recoveryPhase: template.recoveryPhase,
             therapeuticPrinciple: template.therapeuticPrinciple,

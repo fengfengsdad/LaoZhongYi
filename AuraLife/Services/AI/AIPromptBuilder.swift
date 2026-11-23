@@ -6,6 +6,7 @@ struct AIProfileContext: Sendable {
     let targetWeightKG: Double
     let bmi: Double
     let constitutionTags: [String]
+    let customSymptoms: [String]
     let dietaryPreferences: [String]
     let fitnessPreferences: [String]
     let toleranceNotes: [String]
@@ -20,6 +21,7 @@ struct AIProfileContext: Sendable {
         self.targetWeightKG = profile.targetWeightKG
         self.bmi = profile.bmi
         self.constitutionTags = profile.constitutionTags
+        self.customSymptoms = profile.customSymptoms
         self.dietaryPreferences = profile.dietaryPreferences
         self.fitnessPreferences = profile.fitnessPreferences
         self.toleranceNotes = profile.toleranceNotes
@@ -85,6 +87,7 @@ struct AISnapshotContext: Sendable {
     let healthStepCount: Int?
     let healthSleepHours: Double?
     let healthLatestWeightKG: Double?
+    let healthBaselineSummary: String
     let userReportedSymptoms: [String]
     let recoveryPhase: String
     let therapeuticPrinciple: String
@@ -104,6 +107,7 @@ struct AISnapshotContext: Sendable {
         healthStepCount: Int? = nil,
         healthSleepHours: Double? = nil,
         healthLatestWeightKG: Double? = nil,
+        healthBaselineSummary: String = "",
         userReportedSymptoms: [String] = [],
         recoveryPhase: String = "日常稳态调理期",
         therapeuticPrinciple: String = "健脾化湿、温阳理气，循序渐进减重",
@@ -123,6 +127,7 @@ struct AISnapshotContext: Sendable {
         self.healthStepCount = healthStepCount
         self.healthSleepHours = healthSleepHours
         self.healthLatestWeightKG = healthLatestWeightKG
+        self.healthBaselineSummary = healthBaselineSummary
         self.userReportedSymptoms = userReportedSymptoms
         self.recoveryPhase = recoveryPhase
         self.therapeuticPrinciple = therapeuticPrinciple
@@ -145,6 +150,7 @@ struct AISnapshotContext: Sendable {
         self.healthStepCount = snapshot.healthStepCount
         self.healthSleepHours = snapshot.healthSleepHours
         self.healthLatestWeightKG = snapshot.healthLatestWeightKG
+        self.healthBaselineSummary = snapshot.healthBaselineSummary
         self.userReportedSymptoms = snapshot.userReportedSymptoms
         self.recoveryPhase = snapshot.recoveryPhase
         self.therapeuticPrinciple = snapshot.regimenPhase?.therapeuticPrinciple ?? snapshot.therapeuticPrinciple
@@ -162,7 +168,8 @@ enum AIPromptBuilder {
     0. 器质性红线熔断 (Red Flag Triage — 最高优先级)：
        - 若用户输入中出现消化道出血迹象（黑便、柏油样便、便血、吐血）、心肺急症（胸痛、明显胸闷气短、呼吸困难、冷汗晕厥）、急腹症或高热（剧烈腹痛绞痛、突发剧烈腰痛、持续高热>38.5°C、视物旋转），必须立即熔断：在调整接口中设置 `resolutionStatus = "redFlagWarning"`，在 `redFlagAdvice` 写明建议就诊科室与检查（如消化科查大便潜血），在 `summary` 明确劝阻继续食疗或运动，`diffs` 与 `triageQuestions` 均返回 `[]`。
     1. 安全与急症优先 (Safety & Acute First)：
-       - 若用户输入、HealthKit 睡眠不足（< 6.5 小时）、或舌象/症状中存在突发肠胃不适（如大便发黏、腹泻、吃坏肚子）、受寒（如吃寒凉海鲜/螃蟹）、熬夜疲劳、舌苔厚腻等信号，必须按「急则治其标」强制进入 `acuteRelief`（急症治标期，通常 2-3 天），覆盖长期减重或进补目标。
+       - 若用户输入、HealthKit 昨晚睡眠不足（< 6.5 小时）或近 14 天睡眠均值持续偏低、或舌象/症状中存在突发肠胃不适（如大便发黏、腹泻、吃坏肚子）、受寒（如吃寒凉海鲜/螃蟹）、熬夜疲劳、舌苔厚腻等信号，必须按「急则治其标」强制进入 `acuteRelief`（急症治标期，通常 2-3 天），覆盖长期减重或进补目标。
+       - HealthKit 14 天生理基线（静息心率、HRV、睡眠规律、腕温偏差、经期趋势）仅作寒热虚实**交叉验证佐证**，不得单独确诊；当问诊症状与基线提示冲突时，以问诊+舌象为主，基线作强弱调节（如腕温偏高+口干则慎用纯姜温燥）。
     2. 环境、忌口与生活场景硬约束 (Context, Dietary & Dining Adaptation)：
        - 气候权重原则：当二十四节气传统规律与本地城市实时气温/湿度冲突时（例如立冬当日南方城市仍 >=24°C 偏闷热），**必须以当前实时体感温湿度为第一权重，节气仅作大趋势参考**。
        - 运动适配：晴暖无大风（≥22°C、风速 < 22km/h 且无雨、无急症）可安排室外游泳；低温（<20°C）、大风、下雨或高湿闷热（湿度≥85%）自动切换为居家抗阻或传统导引；讨厌跑步时绝不推荐跑步有氧。
@@ -185,6 +192,7 @@ enum AIPromptBuilder {
         }
 
         let tags = profile.constitutionTags.isEmpty ? "暂无" : profile.constitutionTags.joined(separator: "、")
+        let microSymptoms = profile.customSymptoms.isEmpty ? "无" : profile.customSymptoms.joined(separator: "、")
         let diet = profile.dietaryPreferences.isEmpty ? "暂无" : profile.dietaryPreferences.joined(separator: "、")
         let fitness = profile.fitnessPreferences.isEmpty ? "暂无" : profile.fitnessPreferences.joined(separator: "、")
         let tolerance = profile.toleranceNotes.isEmpty ? "暂无记录" : profile.toleranceNotes.joined(separator: "；")
@@ -195,6 +203,7 @@ enum AIPromptBuilder {
         用户长期体质画像：
         - 基础体征：身高 \(String(format: "%.1f", profile.heightCM))cm，当前体重 \(String(format: "%.1f", profile.weightKG))kg，目标体重 \(String(format: "%.1f", profile.targetWeightKG))kg（BMI \(String(format: "%.1f", profile.bmi))）
         - 体质标签：\(tags)\(calibrationNote)
+        - 自诉兼症与细微体征：\(microSymptoms)
         - 饮食偏好与忌口：\(diet)
         - 运动偏好与限制：\(fitness)
         - 既往调理耐受反馈：\(tolerance)
@@ -219,6 +228,9 @@ enum AIPromptBuilder {
             healthParts.append(String(format: "%.1fkg（HealthKit 最新体重）", weight))
         }
         let healthLine = healthParts.isEmpty ? "暂未同步（无步数/睡眠数据）" : healthParts.joined(separator: "，")
+        let baselineLine = snapshot.healthBaselineSummary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "暂无近 14 天生理基线"
+            : snapshot.healthBaselineSummary
 
         let phaseDetails: String
         if let active = snapshot.activePhase {
@@ -235,7 +247,8 @@ enum AIPromptBuilder {
         今日动态上下文快照：
         - 日期与节气：\(snapshot.date.formatted(date: .numeric, time: .omitted)) · \(snapshot.solarTermName)（\(snapshot.solarTermGuidance)）
         - 实时气象：\(snapshot.city) \(Int(snapshot.weatherTempC.rounded()))°C \(snapshot.weatherCondition)，相对湿度 \(Int(snapshot.weatherHumidity.rounded()))%，风速 \(Int(snapshot.weatherWindSpeedKmh.rounded()))km/h
-        - HealthKit 体征监测：\(healthLine)
+        - HealthKit 今日体征：\(healthLine)
+        - HealthKit 14 天寒热虚实交叉验证：\(baselineLine)
         - 当前中医分期与治则：\(phaseDetails)
         - 已记录症状：\(symptoms)
         - 今日现有卡片：
@@ -371,6 +384,7 @@ enum AIPromptBuilder {
         weightKG: Double,
         targetWeightKG: Double,
         baseAnswers: [OnboardingInquiryAnswer],
+        customSymptoms: [String] = [],
         voiceTranscript: String = "",
         acousticSummary: String? = nil,
         reportText: String,
@@ -378,27 +392,35 @@ enum AIPromptBuilder {
         hasFaceImage: Bool = false,
         city: String,
         weatherTempC: Double,
-        weatherCondition: String
+        weatherCondition: String,
+        healthBaselineSummary: String = ""
     ) -> String {
         let answersText = baseAnswers.map { "  - \($0.question) → \($0.answer)" }.joined(separator: "\n")
+        let symptomsLine = customSymptoms.isEmpty ? "无额外补充" : customSymptoms.joined(separator: "、")
         let trimmedReport = reportText.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedVoice = voiceTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
         let voiceSection = trimmedVoice.isEmpty
             ? "无"
             : "「\(trimmedVoice)」" + (acousticSummary.map { "（\($0)）" } ?? "")
+        let baselineLine = healthBaselineSummary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "暂无"
+            : healthBaselineSummary
 
         return """
         首次建档自适应十问歌排查：
         - 基础体征：身高 \(String(format: "%.1f", heightCM))cm，体重 \(String(format: "%.1f", weightKG))kg，目标 \(String(format: "%.1f", targetWeightKG))kg
         - 所在环境：\(city) \(Int(weatherTempC.rounded()))°C \(weatherCondition)
+        - HealthKit 14 天生理基线交叉验证：\(baselineLine)
         - 望诊照片：舌象=\(hasTongueImage ? "已采集" : "未采集")，自然光素颜面色=\(hasFaceImage ? "已采集" : "未采集")
         - 闻诊语音口述：\(voiceSection)
         - 第三方报告文本：\(trimmedReport.isEmpty ? "无" : trimmedReport)
+        - 自诉兼症与细微体征：\(symptomsLine)
         - 第一层基础四诊回答：
         \(answersText.isEmpty ? "  （未作答）" : answersText)
 
         任务：请判断以上信息是否存在「寒热交错（如上热下寒）」、「虚实兼夹」或「外湿 vs 内湿」不明确的情况。
-        - 若需要进一步精准辨证（尤其是无报告且无舌象时），设 `needFollowUp = true` 并给出 1~2 道高区分度的单选追问（例如排除熬夜虚火、寒热真假或温燥食材耐受）。
+        - 临床排疑要点：若用户自诉了如「早上有痰」、「脚容易出汗」等具体兼症，应优先针对该兼症的核心病机（如痰饮色质白稀/黄稠、汗出冷热与手足温凉）生成 1~2 道极具针对性的排疑追问，以完成脏腑与邪正定性。
+        - 若需要进一步精准辨证（尤其是无报告且无舌象时），设 `needFollowUp = true` 并给出 1~2 道高区分度的单选追问。
         - 若信息已经非常充分，设 `needFollowUp = false`，`questions = []`。
         """
     }
@@ -410,6 +432,7 @@ enum AIPromptBuilder {
         diningEnvironment: String,
         dietaryPreferences: [String],
         fitnessPreferences: [String],
+        customSymptoms: [String] = [],
         allAnswers: [OnboardingInquiryAnswer],
         voiceTranscript: String = "",
         acousticSummary: String? = nil,
@@ -419,12 +442,17 @@ enum AIPromptBuilder {
         city: String,
         weatherTempC: Double,
         weatherCondition: String,
-        weatherHumidity: Double
+        weatherHumidity: Double,
+        healthBaselineSummary: String = ""
     ) -> String {
         let answersText = allAnswers.map { "  - \($0.question) → \($0.answer)" }.joined(separator: "\n")
+        let symptomsLine = customSymptoms.isEmpty ? "无额外自诉" : customSymptoms.joined(separator: "、")
         let trimmedReport = reportText.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedVoice = voiceTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
         let solar = SolarTermCalculator.climateCalibratedGuidance(for: .now, tempC: weatherTempC, humidity: weatherHumidity)
+        let baselineLine = healthBaselineSummary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "暂无近 14 天 HealthKit 生理基线"
+            : healthBaselineSummary
 
         var visualNotes: [String] = []
         if hasTongueImage {
@@ -444,7 +472,9 @@ enum AIPromptBuilder {
         - 就餐场景：\(diningEnvironment)
         - 饮食忌口/偏好：\(dietaryPreferences.isEmpty ? "无特殊" : dietaryPreferences.joined(separator: "、"))
         - 运动偏好/限制：\(fitnessPreferences.isEmpty ? "无特殊" : fitnessPreferences.joined(separator: "、"))
+        - 用户自诉兼症与细微体征：\(symptomsLine)
         - 实时环境与节气：\(city) \(Int(weatherTempC.rounded()))°C \(weatherCondition) 湿度\(Int(weatherHumidity.rounded()))% · 节气 \(solar.name)（\(solar.guidance)）
+        - HealthKit 14 天生理基线（寒热虚实交叉验证）：\(baselineLine)
         - 第三方报告文本：\(trimmedReport.isEmpty ? "无" : trimmedReport)
         - 望诊多模态输入：\(visualLine)
         - 闻诊语音口述：\(voiceLine)
@@ -452,10 +482,12 @@ enum AIPromptBuilder {
         \(answersText.isEmpty ? "  （未作答）" : answersText)
 
         任务：
-        1. 综合望诊（舌象/面色）+ 闻诊（口述主诉与声息参考）+ 问诊 + 地域气候给出 `primaryConstitution`（如“痰湿质74分”）与 `secondaryTags`，并诚实评估 `confidencePercent`（无报告无照片一般在 65~75；加上舌象/面色/语音/报告可达 80~92）。
+        1. 综合望诊（舌象/面色）+ 闻诊（口述主诉与声息参考）+ 问诊 + 地域气候 + HealthKit 14 天基线交叉验证给出 `primaryConstitution`（如“痰湿质74分”）与 `secondaryTags`，并诚实评估 `confidencePercent`（无报告无照片一般在 65~75；加上舌象/面色/语音/报告/14天基线可达 80~94）。基线仅作佐证，冲突时以问诊与舌象为主。
         2. 像老中医面对面交代一样，用大白话填好 `plainDiagnosis`（当前主要卡在什么问题）、`strategyOverview`（接下来分哪几步怎么调）、`expectedTimeline`（大概需要多久、第几天看什么变化来判断有效）以及 `suggestedPhaseSpec`（含 `dietaryBoundary` 饮食红绿灯边界）。
+           - 针对自诉兼症点对点交代：若用户自诉了具体兼症（如「早上有痰」、「脚容易出汗」等），必须在 `plainDiagnosis` 或 `strategyOverview` 中进行脏腑病机剖析（例如晨痰归肺脾失运、足汗归下焦湿热或阳虚蒸腾）。
         3. 若置信度 < 80 或有兼夹待确认项，设 `needsThreeDayTrial = true`，在 `suggestedPhaseSpec` 中制定 3 天「初筛试探校准期」（以温和中庸的方案以方测证，观察 2～3 天后复诊提准）。
         4. 生成第 1 日的 5 张 `initialDayCards`（早间温热早餐+顺时饮、午间正餐、下午导引/运动、傍晚轻食晚餐、睡前起居），严禁触犯用户忌口与运动黑名单，外卖/食堂场景严禁出现需现炖药膳汤，每张需含 `corePrinciple`、`flexibleSwapHint` 与不超过 30 字的 `reasoning`。
+           - 若有自诉兼症，请在对应时间卡片中点对点回扣（如早茶温化晨起痰湿、睡前温水泡脚擦干改善足部湿冷或足汗），并在 `reasoning` 中写明关照原因。
         """
     }
 }

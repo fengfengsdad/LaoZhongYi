@@ -34,41 +34,22 @@ struct QuickCheckInBar: View {
     var body: some View {
         VStack(spacing: 8) {
             if speechService.isRecording {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(Color.red)
-                        .frame(width: 8, height: 8)
-                    Text(String(format: "正在聆听口述 %.1fs…", speechService.elapsedSeconds))
-                        .font(.caption.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(AuraTheme.primaryText)
-
-                    GeometryReader { geo in
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(AuraTheme.sageGreen.opacity(0.25))
-                            .overlay(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(AuraTheme.sageGreen)
-                                    .frame(width: max(6, geo.size.width * speechService.normalizedLevel))
-                            }
-                    }
-                    .frame(height: 6)
-
-                    Button("完成") {
-                        speechService.stopRecording()
-                    }
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(AuraTheme.sageGreen)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(AuraTheme.cardSurface, in: Capsule())
-                .overlay(Capsule().stroke(Color.red.opacity(0.35), lineWidth: 1))
-                .padding(.horizontal, 16)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                SpeechRecordingIndicator(showsStopButton: true)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(AuraTheme.cardSurface, in: Capsule())
+                    .overlay(Capsule().stroke(Color.red.opacity(0.35), lineWidth: 1))
+                    .padding(.horizontal, 16)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if let speechError = speechService.errorMessage {
                 Text(speechError)
                     .font(.caption2)
                     .foregroundStyle(.red)
+                    .padding(.horizontal, 16)
+            } else if let hint = speechService.statusHint, !hint.isEmpty {
+                Text(hint)
+                    .font(.caption2)
+                    .foregroundStyle(AuraTheme.sageGreen)
                     .padding(.horizontal, 16)
             }
 
@@ -222,13 +203,14 @@ struct QuickCheckInBar: View {
                         }
                     }
                 } label: {
-                    Image(systemName: speechService.isRecording ? "stop.circle.fill" : "mic.fill")
+                    Image(systemName: speechService.actionSystemImage)
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(speechService.isRecording ? Color.red : AuraTheme.secondaryText)
                         .frame(width: 30, height: 30)
+                        .opacity(speechService.isActionBusy ? 0.55 : 1)
                 }
-                .disabled(isProcessing)
-                .accessibilityLabel(speechService.isRecording ? "停止语音口述" : "语音口述状态打卡")
+                .disabled(isProcessing || speechService.isActionBusy)
+                .accessibilityLabel(speechService.actionButtonTitle)
 
                 Button {
                     HapticFeedback.impact(.light)

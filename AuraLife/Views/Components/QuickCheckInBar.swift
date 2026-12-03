@@ -10,21 +10,21 @@ struct QuickCheckInBar: View {
     let recognizedPhotoText: String?
     let isProcessing: Bool
     let streamingStatus: String?
+    let onOpenTongueCamera: () -> Void
     let onClearAttachment: () -> Void
     let onTapLogs: () -> Void
     let onSubmit: () -> Void
 
     @FocusState private var isFocused: Bool
-    @State private var showQuickChips: Bool = false
-    private var speechService = SpeechDiagnosisService.shared
+    @State private var showPhotoPicker: Bool = false
 
     private let quickPrompts = [
-        "中午聚餐吃多了 / 没按计划吃",
-        "晚上还饿想加餐",
-        "昨晚吃坏肚子了",
-        "昨晚熬夜吃了螃蟹、大便发黏",
-        "今天不想室外游泳，想改到室内",
-        "晨起腰酸没胃口"
+        "想喝奶茶",
+        "中午点外卖",
+        "想吃火锅烧烤",
+        "昨晚没睡好",
+        "胃有点发沉",
+        "吃坏肚子了"
     ]
 
     private var canSubmit: Bool {
@@ -33,26 +33,6 @@ struct QuickCheckInBar: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if speechService.isRecording {
-                SpeechRecordingIndicator(showsStopButton: true)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(AuraTheme.cardSurface, in: Capsule())
-                    .overlay(Capsule().stroke(Color.red.opacity(0.35), lineWidth: 1))
-                    .padding(.horizontal, 16)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if let speechError = speechService.errorMessage {
-                Text(speechError)
-                    .font(.caption2)
-                    .foregroundStyle(.red)
-                    .padding(.horizontal, 16)
-            } else if let hint = speechService.statusHint, !hint.isEmpty {
-                Text(hint)
-                    .font(.caption2)
-                    .foregroundStyle(AuraTheme.sageGreen)
-                    .padding(.horizontal, 16)
-            }
-
             if isProcessing, let streamingStatus {
                 Button(action: onTapLogs) {
                     HStack(spacing: 8) {
@@ -64,9 +44,6 @@ struct QuickCheckInBar: View {
                             .foregroundStyle(AuraTheme.primaryText)
                             .lineLimit(1)
                         Spacer()
-                        Text("日志")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(AuraTheme.sageGreen)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -78,31 +55,31 @@ struct QuickCheckInBar: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
-            if (isFocused || showQuickChips) && !isProcessing {
+            if !isProcessing && attachedImage == nil {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(quickPrompts, id: \.self) { prompt in
                             Button {
                                 HapticFeedback.impact(.light)
                                 inputText = prompt
-                                onSubmit()
-                                isFocused = false
+                                isFocused = true
                             } label: {
                                 Text(prompt)
-                                    .font(.caption)
-                                    .foregroundStyle(AuraTheme.primaryText)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(AuraTheme.cardSurface, in: Capsule())
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(AuraTheme.primaryText.opacity(0.88))
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 6)
+                                    .background(AuraTheme.cardSurface.opacity(0.95), in: Capsule())
                                     .overlay(
                                         Capsule().stroke(AuraTheme.hairline, lineWidth: 1)
                                     )
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                     .padding(.horizontal, 16)
                 }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(.opacity)
             }
 
             if let attachedImage {
@@ -125,7 +102,7 @@ struct QuickCheckInBar: View {
                                     .foregroundStyle(AuraTheme.sageGreen)
                                     .lineLimit(1)
                             } else {
-                                Text("发送后将结合气象与体质动态评估")
+                                Text("发送后将结合当下状态给你建议")
                                     .font(.caption2)
                                     .foregroundStyle(AuraTheme.secondaryText)
                             }
@@ -171,7 +148,22 @@ struct QuickCheckInBar: View {
             }
 
             HStack(spacing: 10) {
-                PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                Menu {
+                    Button {
+                        HapticFeedback.impact(.light)
+                        onOpenTongueCamera()
+                    } label: {
+                        Label("自然光拍舌象（带质检）", systemImage: "camera.viewfinder")
+                    }
+
+                    Button {
+                        HapticFeedback.impact(.light)
+                        photoIntent = .meal
+                        showPhotoPicker = true
+                    } label: {
+                        Label("拍餐食或从相册选图", systemImage: "photo.on.rectangle")
+                    }
+                } label: {
                     Image(systemName: "camera")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(AuraTheme.secondaryText)
@@ -179,9 +171,9 @@ struct QuickCheckInBar: View {
                         .background(AuraTheme.subtleSurface, in: Circle())
                 }
                 .disabled(isProcessing)
-                .accessibilityLabel("拍摄或选择舌象餐食报告照片")
+                .accessibilityLabel("拍摄舌象或从相册选择照片")
 
-                TextField("一句话状态打卡（如：昨晚熬夜吃了螃蟹）", text: $inputText, axis: .vertical)
+                TextField("想喝奶茶 / 点外卖 / 昨晚没睡好…", text: $inputText, axis: .vertical)
                     .font(.subheadline)
                     .foregroundStyle(AuraTheme.primaryText)
                     .lineLimit(1...3)
@@ -196,40 +188,6 @@ struct QuickCheckInBar: View {
                     }
 
                 Button {
-                    HapticFeedback.impact(.light)
-                    Task {
-                        await speechService.toggleRecording { liveText in
-                            inputText = liveText
-                        }
-                    }
-                } label: {
-                    Image(systemName: speechService.actionSystemImage)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(speechService.isRecording ? Color.red : AuraTheme.secondaryText)
-                        .frame(width: 30, height: 30)
-                        .opacity(speechService.isActionBusy ? 0.55 : 1)
-                }
-                .disabled(isProcessing || speechService.isActionBusy)
-                .accessibilityLabel(speechService.actionButtonTitle)
-
-                Button {
-                    HapticFeedback.impact(.light)
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                        showQuickChips.toggle()
-                    }
-                } label: {
-                    Image(systemName: "text.bubble")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(showQuickChips ? AuraTheme.warmGinger : AuraTheme.secondaryText)
-                        .frame(width: 30, height: 30)
-                }
-                .disabled(isProcessing)
-                .accessibilityLabel("展开常用状态快捷词")
-
-                Button {
-                    if speechService.isRecording {
-                        speechService.stopRecording()
-                    }
                     HapticFeedback.impact(.medium)
                     onSubmit()
                     isFocused = false
@@ -252,7 +210,7 @@ struct QuickCheckInBar: View {
                     )
                 }
                 .disabled(!canSubmit)
-                .accessibilityLabel("发送状态并动态调整计划")
+                .accessibilityLabel("发送并获取配平建议")
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
@@ -265,6 +223,7 @@ struct QuickCheckInBar: View {
         }
         .padding(.top, 6)
         .padding(.bottom, 10)
+        .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItem, matching: .images)
         .background(
             LinearGradient(
                 colors: [
@@ -289,8 +248,9 @@ struct QuickCheckInBar: View {
             photoIntent: .constant(.meal),
             attachedImage: nil,
             recognizedPhotoText: nil,
-            isProcessing: true,
-            streamingStatus: "正在流式生成结构化方案（已接收 128 字符）…",
+            isProcessing: false,
+            streamingStatus: nil,
+            onOpenTongueCamera: {},
             onClearAttachment: {},
             onTapLogs: {},
             onSubmit: {}

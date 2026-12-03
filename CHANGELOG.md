@@ -6,24 +6,45 @@
 
 ## [Unreleased] - develop
 
+### Added (首页「气韵主舞台 + 此刻顺手 1 张卡 + 底部配平」极简重构)
+- 新增 [`AuraVibeState.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Models/AuraVibeState.swift) 与 [`AuraBalanceEngine.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/AuraBalanceEngine.swift)：基于底层体质、阶段、实时温湿度与节气自然流动、昼夜时辰节律以及跨天 24 小时衰减的微行为喂养事件（如喝奶茶/吃火锅/没睡好/顺手完成），实时计算大白话气韵状态、享乐许可（`状态在线 · 可自在吃` / `微调可享` / `先回回血`）与三轴体感刻度（偏凉↔偏热、干爽↔发沉、省电↔满电）。
+- 为 [`DailyContextSnapshot`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Models/DailyContextSnapshot.swift) 新增 `recentVibeEventsJSON` 与 `lastQuickMoodTag` 持久化字段，支撑跨日 24 小时气韵涟漪连续恢复与未来桌面/手表小组件数据共享。
+- 新增 [`AuraOrbStageView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/AuraOrbStageView.swift)（去冗余按钮的极简会呼吸东方玉石光韵球）、[`NowFocusCardView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/NowFocusCardView.swift)（从「做菜食谱」升级为「此刻配平小笺」，围绕捏穴位/喝茶水/外卖点单/身体微动作四类零门槛小事，完成「顺手做了」可即时正向回稳气韵）、[`QuickBalanceSheet`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/QuickBalanceSheet.swift)（按需唤起的半屏配平抽屉：80% 一键场景胶囊 + 20% 单行 AI 输入与拍照）、[`BalanceGuideSheet`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/BalanceGuideSheet.swift)（区分事前点单外挂与事后即时拉回）与 [`DayOverviewSheet`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/DayOverviewSheet.swift)（右上角收口全天饮食与起居参考）。
+- 在 [`ProfileAndSettingsView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/ProfileAndSettingsView.swift) 新增「按需开启功能」开关（默认关闭首页「阶段性复诊调整提醒」，仅在用户需要周期调理时展示）。
+- 在 [`AIStructuredModels`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/AI/AIStructuredModels.swift)、[`AIStructuredSchemas`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/AI/AIStructuredSchemas.swift)、[`AIPromptBuilder`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/AI/AIPromptBuilder.swift) 与 [`AIService`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/AI/AIService.swift) 新增 `auralife_balance_guide` 结构化配平能力；在 [`DietaryAdaptationHelper`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/Context/DietaryAdaptationHelper.swift) 新增外卖品类词与备注生成。
+
+### Changed (首页去清单化与交互降噪)
+- 彻底重塑 [`TodayTimelineView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/TodayTimelineView.swift) 与 [`MainTabView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/MainTabView.swift) 首屏为「此刻」气韵主舞台；智能路由日常享乐/外卖/疲惫走「配平小笺」，急症不适与红线仍完整受底层三层临床漏斗守护。
+- 升级 [`QuickCheckInBar`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/QuickCheckInBar.swift)：左侧相机入口升级为「自然光拍舌象（带质检）/ 拍餐食或选图」菜单，快捷词改为 `想喝奶茶` / `中午点外卖` / `想吃火锅烧烤` / `昨晚没睡好` 等真实场景，点击先填入输入框防误触。
+
+### Removed
+- 彻底移除 HealthKit 与 14 天生理基线功能：删除 `HealthKitSyncService.swift`，清理 `DailyContextSnapshot`、`AISnapshotContext`、`AIPromptBuilder`、`AIService`、`LocalContextPlanner`、`OnboardingFlowView`、`ContextEnvironmentSheet`、`TodayTimelineView` 与 `ProfileAndSettingsView` 中的相关数据字段、提示词与 UI 入口，并从 `project.pbxproj` 移除 `NSHealthShareUsageDescription`。
+- 彻底移除 App 内语音录音/转写能力：删除 `SpeechDiagnosisService`、`SpeechRecordingIndicator`，清理 `QuickCheckInBar` 麦克风按钮与录音态、`OnboardingFlowView`「闻诊语音口述」卡片，以及 AI 链路中的 `voiceTranscript` / `acousticSummary` 参数。
+- 从 `project.pbxproj` 移除 `NSMicrophoneUsageDescription` 与 `NSSpeechRecognitionUsageDescription`；口述输入改由系统键盘听写兜底，降低建档权限摩擦与 `AVAudioEngine` 崩溃风险。
+
+### Added (P0 临床安全闸门、跨日自动续排与状态协同)
+- 新增第 0.5 层「临床安全闸门」：为 [`UserConstitutionProfile`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Models/UserConstitutionProfile.swift) 新增 `gender`、`ageRange` 与 `healthSafetyFlags`（支持 SwiftData 轻量迁移），覆盖备孕/孕哺期、生理期、控糖/高血糖、痛风/高尿酸、胃酸反流/胃溃疡、高血压与正在服药；同步接入 [`OnboardingFlowView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Onboarding/OnboardingFlowView.swift)、[`ProfileSheetView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/ProfileSheetView.swift)、[`ProfileAndSettingsView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/ProfileAndSettingsView.swift) 与 [`AIPromptBuilder`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/AI/AIPromptBuilder.swift)。
+- 新增 [`RegimenCoordinator`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/RegimenCoordinator.swift) 统一调度服务：
+  - **跨日冷启动/前台唤醒自动续排**：在 [`TodayTimelineView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/TodayTimelineView.swift) 检测到次日无今日快照时自动沿用当前阶段生成今日 5 项顺时安排并同步温和通知，避免展示昨日已勾选旧卡；
+  - **晨起气候突变感知**：跨日拉取实时天气后若监测到降温 `≥5°C`、升温 `≥6°C` 或转雨雪大风，仅自动微调未完成卡片并弹出可关闭的晨起顺时提示条；
+  - **画像修改联动刷新**：在 `ProfileSheetView` 修改忌口、就餐场景、安全闸门或兼症后，弹窗询问一键刷新今日未完成安排（保留已完成记录）；
+  - **统一复诊转段逻辑**：将原先在 `TodayTimelineView` 与 `RegimenProgressView` 重复维护的 `applyPhaseTransition` 收口至 `RegimenCoordinator`。
+
+### Changed & Fixed (P0 临床安全加固与体验闭环)
+- 加固 [`RedFlagDetector`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/Context/RedFlagDetector.swift)：新增局部分句否定前缀过滤（防止「没有黑便」「不发烧」误触发熔断），并扩充神经/卒中急症、严重过敏/喉头水肿与孕期高危急症三类红线词表。
+- 强化 [`DietaryAdaptationHelper`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/Context/DietaryAdaptationHelper.swift)：全面落地孕哺期去薏米/荷叶/艾草、生理期防寒凉/过热泡脚、控糖低 GI 替换、痛风去浓肉汤/海鲜/菌菇、胃反流去空腹姜辣、高血压控盐温和洗足及坚果过敏原替换，并覆盖运动与睡前起居卡片。
+- 打通 [`MainTabView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/MainTabView.swift) 与 [`ProfileAndSettingsView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/ProfileAndSettingsView.swift) 的天气联动闭环，在「我的」页点击「按天气重排今日」可直接切回「今日」并触发微调；清理 `TodayTimelineView` 冗余未用弹窗状态。
+
 ### Added (四诊合参：细微体感与自定兼症补充)
 - 为 [`UserConstitutionProfile`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Models/UserConstitutionProfile.swift) 新增 `customSymptoms: [String]` 持久化字段，支持在首次四诊建档与画像编辑中记录个性化身体细节。
 - 升级 [`OnboardingFlowView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Onboarding/OnboardingFlowView.swift) Step 2 四诊辨证：
   - 引入「细微体感与兼症补充（选填）」交互卡片，分设【咽喉口面】（晨起咽喉有痰/口干口苦等）、【手足出汗】（脚容易出汗/手心烦热出汗/手脚冰凉湿冷等）、【胸腹消化】、【睡眠精力】4 大高频生活化微症状分类胶囊，一键快速勾选。
-  - 提供自定义输入框与快捷添加，支持打字或语音口述任意细微体感，已选兼症支持随时点击删除。
+  - 提供自定义输入框与快捷添加，支持打字录入任意细微体感，已选兼症支持随时点击删除。
   - 在 Step 4 初诊医嘱总结中直观展示「已结合考量的兼症细节」，并在四诊合参诊断描述中重点回扣。
 - 升级 [`AIService`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/AI/AIService.swift)、[`AIPromptBuilder`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/AI/AIPromptBuilder.swift) 与 [`LocalContextPlanner`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/LocalContextPlanner.swift)：
   - 当检测到兼症补充（如「早上有痰」、「脚容易出汗」）时，自动在第 2 层排疑生成极具针对性的辨证追问（如痰的白稀泡沫/黄稠、汗出的冷热手足温凉）。
   - 在第 1 天的顺时行动卡片中点对点针对性回扣（早间顺时饮温化晨起痰湿、晚间温水泡脚彻底擦干足趾防受凉收敛足汗），并在 `reasoning` 中交代因果。
 - 升级 [`ProfileSheetView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/ProfileSheetView.swift) 与 [`ProfileAndSettingsView`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/ProfileAndSettingsView.swift)：在长期画像面板中可随时查看、添加与移除关注的兼症，并作为日常调摄的重要依据。
-
-### Fixed
-- 修复语音口述授权后 App 卡死：音频 tap 回调不再每个 buffer 都 hop 到 MainActor 刷新 `@Observable`（改为桥接采样 + 节流），并加固识别错误忽略、启停重入与 `removeTap` 安全卸载。
-- 将语音电平/计时 UI 抽离为独立 `SpeechRecordingIndicator`，父页面仅观察录音启停态；电平更新改为 200ms + 阈值门限，降低 Canvas/FocusEngine 整页重绘压力（规避 Xcode Preview 侧崩溃诱因）。
-- 语音口述改为两段式：首次点击只申请麦克风/语音识别权限，批准后再点一次才开录；`AVAudioSession` 激活/停用移出主线程，消除 Hang Risk 卡顿告警。
-- 修复语音线程 `EXC_BREAKPOINT` 卡死：为 `SFSpeechAudioBufferRecognitionRequest.append` 增加开关门闩（禁止 `endAudio` 后再写入），`AVAudioEngine`/Session 全链路串行队列启停，并修正卸 tap 与取消识别的顺序。
-- 修复停止后再点开录时模拟器 HAL 报错（`AudioDeviceStop` / reconfig pending）：停录后保持 Session 温热、增加冷却窗口，并对硬件未就绪启动失败做一次自动重试。
-- 真机语音卡死：改用 iOS 27 异步 `activate`/`deactivate`（避免同步 `setActive` 堵主线程），启停串行化，并对识别 partial 结果做 300ms 节流。
 
 ### Added (Phase 9 优先级 2：14 天 HealthKit 生理基线交叉验证)
 - 扩展 `HealthKitSyncService`：在同步今日步数/睡眠/体重之外，拉取近 14 天静息心率、HRV SDNN、睡眠均值与规律度、深睡、睡眠腕温偏差与经期趋势，并生成中医寒热虚实交叉验证提示（佐证，非确诊）。
@@ -35,14 +56,13 @@
 - 升级 `AIPromptBuilder` / `AIService` / `LocalContextPlanner`：建档追问、四诊合参与日常微调均参考 14 天基线；离线引擎可据心率/腕温/睡眠基线微调兼夹标签与温燥尺度，并小幅提升置信度。
 - 更新 `NSHealthShareUsageDescription` 说明涵盖 14 天生理趋势读取目的。
 
-### Added (Phase 9 优先级 3 + 望面色：语音闻诊与自然光面色采集)
-- 新增 `SpeechDiagnosisService`（基于 Apple `Speech` + `AVAudioEngine`），支持中文实时流式语音转写、音量波形强度监测及轻量级声息停顿辅助提示，并在 `project.pbxproj` 补充 `NSMicrophoneUsageDescription` 与 `NSSpeechRecognitionUsageDescription` 权限说明。
+### Added (Phase 9 优先级 3 + 望面色：自然光面色采集)
 - 升级 `TongueCaptureSheet` 支持 `DiagnosticCaptureMode`（`.tongue` 舌象 / `.face` 素颜自然光面色），为建档与日常自检提供素颜面色光泽、浮肿与潮红辅助拍摄与照度质检。
 
 ### Changed (Phase 9 优先级 3 + 望面色)
-- 升级 `OnboardingFlowView` Step 2，新增可选「闻诊语音口述近况（+6% 置信度）」与「自然光素颜面色（+8% 置信度）」模块。
-- 升级 `AIService` 支持多张多模态图片同时传入（舌象 + 面色），同步更新 `AIPromptBuilder` 与 `LocalContextPlanner` 将语音口述文本、声息提示及面色纳入追问与初诊辨证。
-- 升级首页 `QuickCheckInBar` 接入实时麦克风语音口述打卡（带动态音量条与时长显示），并在 `ProfileAndSettingsView` 新增「自然光素颜面色自检」入口。
+- 升级 `OnboardingFlowView` Step 2，新增可选「自然光素颜面色（+8% 置信度）」模块。
+- 升级 `AIService` 支持多张多模态图片同时传入（舌象 + 面色），同步更新 `AIPromptBuilder` 与 `LocalContextPlanner` 将面色纳入追问与初诊辨证。
+- 在 `ProfileAndSettingsView` 新增「自然光素颜面色自检」入口。
 
 ### Added (三栏架构与防焦虑体验重构)
 - 新增 `MainTabView` 原生三栏主框架（`今日` / `调养` / `我的`），将今日执行与整体调养进度解耦；更新 `ContentView` 在完成建档后进入 `MainTabView`。

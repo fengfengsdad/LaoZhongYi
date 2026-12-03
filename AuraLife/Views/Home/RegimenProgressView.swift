@@ -420,127 +420,16 @@ struct RegimenProgressView: View {
         response: AIPhaseTransitionResponse,
         source: AIServiceSource
     ) {
-        let baseDay = Calendar.current.startOfDay(for: snapshot.date)
-        let boundary = response.newPhaseSpec.dietaryBoundary
-
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
-            let targetPhase: RegimenPhase
-            if response.transitionDecision == "extendCurrentStage" {
-                currentPhase.therapeuticPrinciple = response.newPhaseSpec.therapeuticPrinciple
-                currentPhase.exitCriteria = response.newPhaseSpec.exitCriteria
-                currentPhase.nextStageHint = response.newPhaseSpec.nextStageHint
-                currentPhase.plannedDays = max(currentPhase.plannedDays, response.newPhaseSpec.normalizedPlannedDays)
-                currentPhase.greenLightFoods = boundary.greenLightFoods
-                currentPhase.yellowLightFoods = boundary.yellowLightLimit
-                currentPhase.redLightFoods = boundary.redLightAvoid
-                currentPhase.dietaryFlexibilityNote = boundary.flexibilityNote
-                currentPhase.status = .active
-                currentPhase.lastFollowUpDate = .now
-                currentPhase.updatedAt = .now
-                targetPhase = currentPhase
-            } else {
-                currentPhase.status = .completed
-                currentPhase.lastFollowUpDate = .now
-                currentPhase.updatedAt = .now
-
-                let newPhase = RegimenPhase(
-                    stageKind: response.newPhaseSpec.resolvedStageKind,
-                    phaseName: response.newPhaseSpec.phaseName,
-                    therapeuticPrinciple: response.newPhaseSpec.therapeuticPrinciple,
-                    exitCriteria: response.newPhaseSpec.exitCriteria,
-                    nextStageHint: response.newPhaseSpec.nextStageHint,
-                    startDate: baseDay,
-                    plannedDays: response.newPhaseSpec.normalizedPlannedDays,
-                    status: .active,
-                    triggerSummary: "复诊评估（\(outcome.title)）",
-                    greenLightFoods: boundary.greenLightFoods,
-                    yellowLightFoods: boundary.yellowLightLimit,
-                    redLightFoods: boundary.redLightAvoid,
-                    dietaryFlexibilityNote: boundary.flexibilityNote
-                )
-                modelContext.insert(newPhase)
-                targetPhase = newPhase
-            }
-
-            snapshot.regimenPhase = targetPhase
-            snapshot.therapeuticPrinciple = targetPhase.therapeuticPrinciple
-            snapshot.recoveryPhase = targetPhase.badgeText(for: snapshot.date)
-            snapshot.userReportedSymptoms = response.remainingSymptoms
-
-            for existingCard in snapshot.actionCards {
-                modelContext.delete(existingCard)
-            }
-            snapshot.actionCards.removeAll()
-
-            let diningEnv = activeProfile?.diningEnvironment ?? "居家做饭"
-            let dietPrefs = activeProfile?.dietaryPreferences ?? []
-
-            var newCards: [ActionCard] = []
-            for (index, rawPayload) in response.cards.enumerated() {
-                let payload = DietaryAdaptationHelper.adaptPayload(rawPayload, diningEnvironment: diningEnv, dietaryPreferences: dietPrefs)
-                let card = ActionCard(
-                    category: payload.resolvedCategory,
-                    timeSlot: payload.timeSlot,
-                    title: payload.title,
-                    actionDetail: payload.actionDetail,
-                    reasoning: payload.clampedReasoning,
-                    corePrinciple: payload.corePrinciple,
-                    flexibleSwapHint: payload.flexibleSwapHint,
-                    isCompleted: false,
-                    sortOrder: index,
-                    snapshot: snapshot
-                )
-                modelContext.insert(card)
-                newCards.append(card)
-            }
-            snapshot.actionCards = newCards
-
-            let evolution = response.evolutionSpec
-            if let profile = activeProfile {
-                if evolution.shouldUpdateProfile && !evolution.updatedConstitutionTags.isEmpty {
-                    profile.constitutionTags = evolution.updatedConstitutionTags
-                }
-                if outcome == .improved {
-                    profile.constitutionConfidencePercent = min(95, profile.constitutionConfidencePercent + 12)
-                    if profile.constitutionConfidencePercent >= 82 {
-                        profile.needsCalibrationTrial = false
-                    }
-                } else if outcome == .persistingOrWorse {
-                    profile.constitutionConfidencePercent = max(55, profile.constitutionConfidencePercent - 4)
-                    profile.needsCalibrationTrial = true
-                }
-                let trimmedTolerance = evolution.toleranceNote.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmedTolerance.isEmpty && !profile.toleranceNotes.contains(trimmedTolerance) {
-                    profile.toleranceNotes.append(trimmedTolerance)
-                    if profile.toleranceNotes.count > 6 {
-                        profile.toleranceNotes.removeFirst(profile.toleranceNotes.count - 6)
-                    }
-                }
-                profile.updatedAt = .now
-            }
-
-            let record = ConstitutionEvolutionRecord(
-                date: .now,
-                phaseName: targetPhase.phaseName,
-                stageKind: targetPhase.stageKind,
-                therapeuticPrinciple: targetPhase.therapeuticPrinciple,
-                outcomeTitle: outcome.title,
-                clinicalNote: response.clinicalAssessment,
-                constitutionSnapshotTags: evolution.updatedConstitutionTags.isEmpty ? (activeProfile?.constitutionTags ?? []) : evolution.updatedConstitutionTags,
-                deltaSummary: evolution.deltaSummary,
-                toleranceNote: evolution.toleranceNote
-            )
-            modelContext.insert(record)
-
-            let log = ChatAdjustmentLog(
-                userInput: "阶段复诊：\(outcome.title)\(userNote.isEmpty ? "" : " · \(userNote)")",
-                aiSummary: "[\(source.rawValue)] \(response.clinicalAssessment)",
-                affectedCardTitles: newCards.map(\.title),
-                wasApplied: true
-            )
-            modelContext.insert(log)
-            try? modelContext.save()
-        }
+        RegimenCoordinator.applyPhaseTransition(
+            currentPhase: currentPhase,
+            snapshot: snapshot,
+            profile: activeProfile,
+            outcome: outcome,
+            userNote: userNote,
+            response: response,
+            source: source,
+            in: modelContext
+        )
 
         toastMessage = "已转入「\(response.newPhaseSpec.phaseName)」并刷新今日安排"
         Task {

@@ -2,7 +2,10 @@ import SwiftData
 import SwiftUI
 
 struct ProfileAndSettingsView: View {
+    var onNavigateToTodayAndAdaptWeather: (() -> Void)? = nil
+
     @AppStorage("auralife.onboarding.completed") private var hasCompletedOnboarding: Bool = true
+    @AppStorage("auralife.feature.phaseFollowUpEnabled") private var isPhaseFollowUpEnabled: Bool = false
     @Environment(\.modelContext) private var modelContext
 
     @Query private var profiles: [UserConstitutionProfile]
@@ -36,6 +39,7 @@ struct ProfileAndSettingsView: View {
                         if let profile = activeProfile {
                             profileOverviewCard(profile)
                         }
+                        optionalFeaturesSection
                         ecologyAndRemindersSection
                         aiEngineSection
                         rebuildSection
@@ -63,7 +67,19 @@ struct ProfileAndSettingsView: View {
             }
             .sheet(isPresented: $isShowingProfileEditor) {
                 if let profile = activeProfile {
-                    ProfileSheetView(profile: profile)
+                    ProfileSheetView(profile: profile) {
+                        if let snapshot = todaySnapshot {
+                            let refreshed = RegimenCoordinator.refreshUncompletedCardsForProfileChange(
+                                profile: profile,
+                                todaySnapshot: snapshot,
+                                in: modelContext
+                            )
+                            Task {
+                                _ = await GentleNotificationService.shared.syncNotifications(for: snapshots)
+                            }
+                            showToast(refreshed > 0 ? "已按最新约束刷新 \(refreshed) 项今日安排" : "已保存最新画像与安全约束")
+                        }
+                    }
                 }
             }
             .sheet(isPresented: $isShowingWeatherContext) {
@@ -74,11 +90,8 @@ struct ProfileAndSettingsView: View {
                         onRefreshWeather: {
                             await refreshWeather()
                         },
-                        onSyncHealthKit: {
-                            await syncHealthKit()
-                        },
                         onApplyWeatherToPlan: {
-                            toastMessage = "已保存最新气象预设，回「今日」即可按天气微调"
+                            onNavigateToTodayAndAdaptWeather?()
                         }
                     )
                 }
@@ -120,7 +133,9 @@ struct ProfileAndSettingsView: View {
 
                     Text(
                         String(
-                            format: "身高 %.1fcm · 体重 %.1fkg → 目标 %.1fkg · BMI %.1f",
+                            format: "%@%@身高 %.1fcm · 体重 %.1fkg → 目标 %.1fkg · BMI %.1f",
+                            profile.gender == "未设置" ? "" : "\(profile.gender) · ",
+                            profile.ageRange == "未设置" ? "" : "\(profile.ageRange) · ",
                             profile.heightCM,
                             profile.weightKG,
                             profile.targetWeightKG,
@@ -145,6 +160,14 @@ struct ProfileAndSettingsView: View {
             }
 
             FlowLayout(spacing: 6, lineSpacing: 6) {
+                ForEach(profile.healthSafetyFlags, id: \.self) { flag in
+                    Label(flag, systemImage: "cross.case.fill")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.red.opacity(0.85))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.red.opacity(0.10), in: Capsule())
+                }
                 ForEach(profile.constitutionTags, id: \.self) { tag in
                     Text(tag)
                         .font(.caption2.weight(.medium))
@@ -185,6 +208,31 @@ struct ProfileAndSettingsView: View {
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
     }
 
+    private var optionalFeaturesSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("按需开启功能")
+                .font(.headline)
+                .foregroundStyle(AuraTheme.primaryText)
+
+            Toggle(isOn: $isPhaseFollowUpEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("阶段性复诊调整提醒")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(AuraTheme.primaryText)
+                    Text("开启后，会在首页气韵球下方显示阶段复诊节点；日常轻松保养可保持关闭。")
+                        .font(.caption2)
+                        .foregroundStyle(AuraTheme.secondaryText)
+                }
+            }
+            .tint(AuraTheme.sageGreen)
+            .padding(10)
+            .background(AuraTheme.subtleSurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .padding(16)
+        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+    }
+
     private var ecologyAndRemindersSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("生态感知与温和提醒")
@@ -194,8 +242,8 @@ struct ProfileAndSettingsView: View {
             settingRowButton(
                 icon: "cloud.sun.fill",
                 tint: AuraTheme.warmGinger,
-                title: "城市气象与 HealthKit 体征",
-                subtitle: todaySnapshot.map { "\($0.city) \(Int($0.weatherTempC.rounded()))°C \($0.weatherCondition) · 湿度 \(Int($0.weatherHumidity.rounded()))%" } ?? "同步天气与步数睡眠"
+                title: "城市气象与节气感知",
+                subtitle: todaySnapshot.map { "\($0.city) \(Int($0.weatherTempC.rounded()))°C \($0.weatherCondition) · 湿度 \(Int($0.weatherHumidity.rounded()))% · \($0.resolvedSolarTerm.name)" } ?? "同步当地天气与节气"
             ) {
                 isShowingWeatherContext = true
             }
@@ -327,22 +375,6 @@ struct ProfileAndSettingsView: View {
         }
         try? modelContext.save()
         return "已更新 \(weather.city) \(Int(weather.tempC.rounded()))°C \(weather.condition)"
-    }
-
-    private func syncHealthKit() async -> String {
-        let health = await HealthKitSyncService.shared.syncTodayMetrics()
-        if let today = todaySnapshot {
-            today.applyHealthKitSnapshot(health)
-        }
-        if let weight = health.latestWeightKG, let profile = activeProfile {
-            profile.weightKG = weight
-            profile.updatedAt = .now
-        }
-        try? modelContext.save()
-        if health.baseline.hasMeaningfulData {
-            return "\(health.statusMessage)\n\(health.baseline.summaryLine)"
-        }
-        return health.statusMessage
     }
 
     private func showToast(_ text: String) {

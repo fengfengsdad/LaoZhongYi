@@ -272,3 +272,18 @@ struct AIPhaseTransitionResponse: Codable, Sendable {
         transitionDecision == "advanceToNextStage"
     }
 }
+
+struct AIBalanceGuideResponse: Codable, Sendable {
+    let verdictBadge: String
+    let empathyHeadline: String
+    let orderTips: [String]
+    let counterBalanceTip: String
+    let swapAlternativeTitle: String
+    let swapAlternativeDetail: String
+    let dinnerGentleTitle: String
+    let dinnerGentleDetail: String
+    let thermalDelta: Double
+    let dampnessDelta: Double
+    let energyDelta: Double
+    let rippleLabel: String
+}

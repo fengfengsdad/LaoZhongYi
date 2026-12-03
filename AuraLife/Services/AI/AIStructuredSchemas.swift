@@ -7,6 +7,7 @@ enum AIStructuredSchemas {
     static let phaseTransitionSchemaName = "auralife_phase_transition"
     static let onboardingFollowUpSchemaName = "auralife_onboarding_followup"
     static let onboardingAssessmentSchemaName = "auralife_onboarding_assessment"
+    static let balanceGuideSchemaName = "auralife_balance_guide"
 
     static var multiDayPlanSchema: [String: Any] {
         [
@@ -469,6 +470,80 @@ enum AIStructuredSchemas {
                 "flexibleSwapHint": [
                     "type": "string",
                     "description": "吃不惯时的安全替代建议或饿了如何加餐"
+                ]
+            ]
+        ]
+    }
+
+    static var balanceGuideSchema: [String: Any] {
+        [
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "verdictBadge",
+                "empathyHeadline",
+                "orderTips",
+                "counterBalanceTip",
+                "swapAlternativeTitle",
+                "swapAlternativeDetail",
+                "dinnerGentleTitle",
+                "dinnerGentleDetail",
+                "thermalDelta",
+                "dampnessDelta",
+                "energyDelta",
+                "rippleLabel"
+            ],
+            "properties": [
+                "verdictBadge": [
+                    "type": "string",
+                    "description": "6~10字大白话底气徽章，如：状态不错 · 放心喝 / 微调可享 · 少遭罪"
+                ],
+                "empathyHeadline": [
+                    "type": "string",
+                    "description": "零说教的一句大白话回应，先接住用户想吃/疲惫的情绪（不超过42字）"
+                ],
+                "orderTips": [
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 3,
+                    "items": ["type": "string"],
+                    "description": "可直接照抄的点单/外卖实操技巧，完全不用中医术语"
+                ],
+                "counterBalanceTip": [
+                    "type": "string",
+                    "description": "吃/喝完之后最顺手的一句中和法（不超过45字）"
+                ],
+                "swapAlternativeTitle": [
+                    "type": "string",
+                    "description": "如果用户想换个不难受的解馋方案时的简短标题"
+                ],
+                "swapAlternativeDetail": [
+                    "type": "string",
+                    "description": "替代方案的一句话具体做法（外卖/便利店可买到）"
+                ],
+                "dinnerGentleTitle": [
+                    "type": "string",
+                    "description": "用户点完「就点了，帮我记一下」后，帮他把晚间或下一餐微调成的清顺标题（可填空字符串表示无需调整）"
+                ],
+                "dinnerGentleDetail": [
+                    "type": "string",
+                    "description": "对应晚间清顺的一句话实操建议"
+                ],
+                "thermalDelta": [
+                    "type": "number",
+                    "description": "对气韵寒热轴的偏移(-0.5~0.5)，吃辣/火锅为正，冰饮为负"
+                ],
+                "dampnessDelta": [
+                    "type": "number",
+                    "description": "对气韵清爽-发沉轴的偏移(-0.5~0.5)，甜腻奶茶炸物为正，清茶休息为负"
+                ],
+                "energyDelta": [
+                    "type": "number",
+                    "description": "对气韵电量轴的偏移(-0.5~0.5)，没睡好为负，吃好休息为正"
+                ],
+                "rippleLabel": [
+                    "type": "string",
+                    "description": "极简状态涟漪短标签（4~8字），如：喝了杯奶茶 / 吃了顿热火锅"
                 ]
             ]
         ]

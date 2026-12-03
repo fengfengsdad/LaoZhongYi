@@ -7,6 +7,7 @@ struct ProfileSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("auralife.onboarding.completed") private var hasCompletedOnboarding: Bool = true
     @Bindable var profile: UserConstitutionProfile
+    var onRequestRefreshToday: (() -> Void)? = nil
     @Query(sort: \ConstitutionEvolutionRecord.date, order: .forward) private var evolutionRecords: [ConstitutionEvolutionRecord]
 
     @State private var reportText: String = ""
@@ -18,13 +19,29 @@ struct ProfileSheetView: View {
     @State private var newFitnessTag: String = ""
     @State private var newSymptomTag: String = ""
 
+    @State private var initialDiningEnvironment: String = ""
+    @State private var initialDietaryPreferences: [String] = []
+    @State private var initialFitnessPreferences: [String] = []
+    @State private var initialHealthSafetyFlags: [String] = []
+    @State private var initialCustomSymptoms: [String] = []
+    @State private var showRefreshPrompt: Bool = false
+
     private let diningOptions = ["居家做饭", "外卖", "食堂"]
+
+    private var hasKeyConstraintChanges: Bool {
+        profile.diningEnvironment != initialDiningEnvironment
+            || profile.dietaryPreferences != initialDietaryPreferences
+            || profile.fitnessPreferences != initialFitnessPreferences
+            || profile.healthSafetyFlags != initialHealthSafetyFlags
+            || profile.customSymptoms != initialCustomSymptoms
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     bodyMetricsSection
+                    safetyGateSection
                     constitutionTagsSection
                     customSymptomsSection
                     evolutionTrendSection
@@ -41,11 +58,33 @@ struct ProfileSheetView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") {
                         profile.updatedAt = .now
-                        dismiss()
+                        if hasKeyConstraintChanges, onRequestRefreshToday != nil {
+                            showRefreshPrompt = true
+                        } else {
+                            dismiss()
+                        }
                     }
                     .foregroundStyle(AuraTheme.sageGreen)
                     .fontWeight(.semibold)
                 }
+            }
+            .onAppear {
+                initialDiningEnvironment = profile.diningEnvironment
+                initialDietaryPreferences = profile.dietaryPreferences
+                initialFitnessPreferences = profile.fitnessPreferences
+                initialHealthSafetyFlags = profile.healthSafetyFlags
+                initialCustomSymptoms = profile.customSymptoms
+            }
+            .alert("已更新画像与安全约束", isPresented: $showRefreshPrompt) {
+                Button("立即刷新今日安排") {
+                    onRequestRefreshToday?()
+                    dismiss()
+                }
+                Button("仅保存", role: .cancel) {
+                    dismiss()
+                }
+            } message: {
+                Text("检测到忌口、就餐场景或临床安全闸门有调整，是否立即按新约束刷新今日未完成安排？（已完成卡片将保持不变）")
             }
             .onChange(of: selectedReportImage) { _, newItem in
                 guard let newItem else { return }
@@ -91,6 +130,92 @@ struct ProfileSheetView: View {
             }
         }
         .padding(16)
+        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+    }
+
+    private var safetyGateSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("生理基线与安全闸门", systemImage: "cross.case.fill")
+                    .font(.headline)
+                    .foregroundStyle(AuraTheme.primaryText)
+                Spacer()
+                if !profile.healthSafetyFlags.isEmpty {
+                    Text("\(profile.healthSafetyFlags.count) 项守护")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(AuraTheme.warmGinger)
+                }
+            }
+
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("性别")
+                        .font(.caption2)
+                        .foregroundStyle(AuraTheme.secondaryText)
+                    Picker("性别", selection: $profile.gender) {
+                        ForEach(UserConstitutionProfile.genderOptions, id: \.self) { option in
+                            Text(option).tag(option)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("年龄段")
+                        .font(.caption2)
+                        .foregroundStyle(AuraTheme.secondaryText)
+                    Menu {
+                        ForEach(UserConstitutionProfile.ageRangeOptions, id: \.self) { option in
+                            Button(option) {
+                                profile.ageRange = option
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Text(profile.ageRange)
+                                .font(.subheadline)
+                                .foregroundStyle(AuraTheme.primaryText)
+                            Spacer()
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.caption2)
+                                .foregroundStyle(AuraTheme.secondaryText)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                }
+            }
+
+            Text("用于主动过滤孕哺禁忌（如薏米/活血茶）、生理期寒凉、控糖高升糖粥或痛风高嘌呤食物。")
+                .font(.caption)
+                .foregroundStyle(AuraTheme.secondaryText)
+
+            FlowLayout(spacing: 8, lineSpacing: 8) {
+                ForEach(UserConstitutionProfile.safetyFlagPresets, id: \.self) { flag in
+                    let isSelected = profile.healthSafetyFlags.contains(flag)
+                    Button {
+                        HapticFeedback.impact(.light)
+                        if isSelected {
+                            profile.healthSafetyFlags.removeAll { $0 == flag }
+                        } else {
+                            profile.healthSafetyFlags.append(flag)
+                        }
+                    } label: {
+                        Text(flag)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(isSelected ? .white : AuraTheme.primaryText)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 7)
+                            .background(isSelected ? AuraTheme.warmGinger : AuraTheme.subtleSurface, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
     }

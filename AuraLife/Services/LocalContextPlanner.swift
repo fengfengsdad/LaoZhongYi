@@ -181,6 +181,7 @@ enum LocalContextPlanner {
         recognizedPhotoText: String? = nil,
         diningEnvironment: String?,
         dietaryPreferences: [String] = [],
+        healthSafetyFlags: [String] = [],
         snapshot: AISnapshotContext
     ) -> AIAdjustmentResponse {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -268,7 +269,8 @@ enum LocalContextPlanner {
                     reasoning: "湿热偏盛先垫温粥保胃气，改用清利淡渗替换姜水。",
                     timeSlot: "上午 08:00-09:00",
                     diningEnvironment: diningEnvironment ?? "居家做饭",
-                    dietaryPreferences: dietaryPreferences
+                    dietaryPreferences: dietaryPreferences,
+                    healthSafetyFlags: healthSafetyFlags
                 )
                 diffs.append(
                     AICardDiffPayload(
@@ -289,7 +291,8 @@ enum LocalContextPlanner {
                     reasoning: "湿热积滞宜清疏导滞，避免肥甘厚腻加重黏滞。",
                     timeSlot: dietLunch.timeSlot,
                     diningEnvironment: diningEnvironment ?? "居家做饭",
-                    dietaryPreferences: dietaryPreferences
+                    dietaryPreferences: dietaryPreferences,
+                    healthSafetyFlags: healthSafetyFlags
                 )
                 diffs.append(
                     AICardDiffPayload(
@@ -338,6 +341,7 @@ enum LocalContextPlanner {
             recognizedPhotoText: recognizedPhotoText,
             diningEnvironment: diningEnvironment,
             dietaryPreferences: dietaryPreferences,
+            healthSafetyFlags: healthSafetyFlags,
             snapshot: snapshot
         )
 
@@ -448,6 +452,7 @@ enum LocalContextPlanner {
         recognizedPhotoText: String? = nil,
         diningEnvironment: String?,
         dietaryPreferences: [String] = [],
+        healthSafetyFlags: [String] = [],
         snapshot: AISnapshotContext
     ) -> AdjustmentProposal {
         let env = diningEnvironment ?? "居家做饭"
@@ -476,22 +481,6 @@ enum LocalContextPlanner {
             isAcute = true
             if !symptoms.contains(label) {
                 symptoms.append(label)
-            }
-        }
-
-        if let sleepHours = snapshot.healthSleepHours, sleepHours < 6.5 {
-            isAcute = true
-            let sleepTag = String(format: "睡眠偏短(%.1fh)", sleepHours)
-            if !symptoms.contains(sleepTag) {
-                symptoms.append(sleepTag)
-            }
-        }
-
-        let baseline = snapshot.healthBaselineSummary
-        if baseline.contains("睡眠均值") || baseline.contains("作息波动偏大") {
-            isAcute = true
-            if !symptoms.contains("近14天睡眠基线偏弱") {
-                symptoms.append("近14天睡眠基线偏弱")
             }
         }
 
@@ -593,7 +582,8 @@ enum LocalContextPlanner {
                     reasoning: "急症期先吃温粥护胃气，再温中燥湿避免空腹伤脾。",
                     timeSlot: "上午 08:00-09:00",
                     diningEnvironment: env,
-                    dietaryPreferences: dietaryPreferences
+                    dietaryPreferences: dietaryPreferences,
+                    healthSafetyFlags: healthSafetyFlags
                 )
                 diffs.append(
                     CardAdjustmentDiff(
@@ -617,7 +607,8 @@ enum LocalContextPlanner {
                     reasoning: "急症期暂停寒凉与粗硬纤维，减轻脾胃负担。",
                     timeSlot: dietLunch.timeSlot,
                     diningEnvironment: env,
-                    dietaryPreferences: dietaryPreferences
+                    dietaryPreferences: dietaryPreferences,
+                    healthSafetyFlags: healthSafetyFlags
                 )
                 diffs.append(
                     CardAdjustmentDiff(
@@ -672,7 +663,8 @@ enum LocalContextPlanner {
                     reasoning: "偶尔解馋不焦虑，清顺汤水把多出的油湿拉回来。",
                     timeSlot: dinnerCard.timeSlot,
                     diningEnvironment: env,
-                    dietaryPreferences: dietaryPreferences
+                    dietaryPreferences: dietaryPreferences,
+                    healthSafetyFlags: healthSafetyFlags
                 )
                 diffs.append(
                     CardAdjustmentDiff(
@@ -712,7 +704,8 @@ enum LocalContextPlanner {
                     reasoning: "补温热低脂绿灯蛋白，既解饿又不增加痰湿。",
                     timeSlot: dinnerCard.timeSlot,
                     diningEnvironment: env,
-                    dietaryPreferences: dietaryPreferences
+                    dietaryPreferences: dietaryPreferences,
+                    healthSafetyFlags: healthSafetyFlags
                 )
                 diffs.append(
                     CardAdjustmentDiff(
@@ -781,7 +774,8 @@ enum LocalContextPlanner {
                     reasoning: "湿度 \(humidity)% 偏重，先垫谷气再加强健脾化湿。",
                     timeSlot: "上午 08:00-09:00",
                     diningEnvironment: env,
-                    dietaryPreferences: dietaryPreferences
+                    dietaryPreferences: dietaryPreferences,
+                    healthSafetyFlags: healthSafetyFlags
                 )
                 diffs.append(
                     CardAdjustmentDiff(
@@ -865,7 +859,8 @@ enum LocalContextPlanner {
                 reasoning: "结合「\(effectiveInput.prefix(8))」与\(Int(snapshot.weatherTempC.rounded()))°C体感微调。",
                 timeSlot: dietLunch.timeSlot,
                 diningEnvironment: diningEnv,
-                dietaryPreferences: dietaryPreferences
+                dietaryPreferences: dietaryPreferences,
+                healthSafetyFlags: healthSafetyFlags
             )
             diffs.append(
                 CardAdjustmentDiff(
@@ -908,6 +903,7 @@ enum LocalContextPlanner {
             recognizedPhotoText: nil,
             diningEnvironment: profile?.diningEnvironment,
             dietaryPreferences: profile?.dietaryPreferences ?? [],
+            healthSafetyFlags: profile?.healthSafetyFlags ?? [],
             snapshot: AISnapshotContext(snapshot: snapshot)
         )
     }
@@ -920,7 +916,8 @@ enum LocalContextPlanner {
         weatherCondition: String,
         city: String,
         diningEnvironment: String?,
-        dietaryPreferences: [String] = []
+        dietaryPreferences: [String] = [],
+        healthSafetyFlags: [String] = []
     ) -> (title: String, detail: String, reasoning: String) {
         let isAcute = isAcuteRecovery
         let tempC = Int(weatherTempC.rounded())
@@ -974,7 +971,8 @@ enum LocalContextPlanner {
                 reasoning: chosen.2,
                 timeSlot: chosen.0.contains("粥") ? "上午 08:00-09:00" : "中午 12:00-13:30",
                 diningEnvironment: diningEnvironment ?? "居家做饭",
-                dietaryPreferences: dietaryPreferences
+                dietaryPreferences: dietaryPreferences,
+                healthSafetyFlags: healthSafetyFlags
             )
 
         case .fitness:
@@ -1002,7 +1000,20 @@ enum LocalContextPlanner {
                 )
             ]
 
-            return nextCandidate(from: pool, excludingTitle: excludingTitle)
+            let chosen = nextCandidate(from: pool, excludingTitle: excludingTitle)
+            let payload = DietaryAdaptationHelper.adaptPayload(
+                AIPlannedCardPayload(
+                    category: "fitness",
+                    timeSlot: "下午 16:30-17:30",
+                    title: chosen.0,
+                    actionDetail: chosen.1,
+                    reasoning: chosen.2
+                ),
+                diningEnvironment: diningEnvironment ?? "居家做饭",
+                dietaryPreferences: dietaryPreferences,
+                healthSafetyFlags: healthSafetyFlags
+            )
+            return (payload.title, payload.actionDetail, payload.reasoning)
 
         case .lifestyle:
             let pool: [(String, String, String)] = [
@@ -1018,7 +1029,20 @@ enum LocalContextPlanner {
                 )
             ]
 
-            return nextCandidate(from: pool, excludingTitle: excludingTitle)
+            let chosen = nextCandidate(from: pool, excludingTitle: excludingTitle)
+            let payload = DietaryAdaptationHelper.adaptPayload(
+                AIPlannedCardPayload(
+                    category: "lifestyle",
+                    timeSlot: "晚上 21:30",
+                    title: chosen.0,
+                    actionDetail: chosen.1,
+                    reasoning: chosen.2
+                ),
+                diningEnvironment: diningEnvironment ?? "居家做饭",
+                dietaryPreferences: dietaryPreferences,
+                healthSafetyFlags: healthSafetyFlags
+            )
+            return (payload.title, payload.actionDetail, payload.reasoning)
         }
     }
 
@@ -1042,6 +1066,7 @@ enum LocalContextPlanner {
         let currentStage = snapshot.activePhase?.stageKind ?? (snapshot.isAcuteRecovery ? .acuteRelief : .maintenance)
         let diningEnv = profile?.diningEnvironment ?? "居家做饭"
         let dietPrefs = profile?.dietaryPreferences ?? []
+        let safetyFlags = profile?.healthSafetyFlags ?? []
         let tempC = Int(snapshot.weatherTempC.rounded())
         let isWarmHumid = snapshot.weatherTempC >= 24.0 && snapshot.weatherHumidity >= 75.0
         let swimSuitable = isOutdoorSwimmingSuitable(
@@ -1053,7 +1078,14 @@ enum LocalContextPlanner {
         let currentTags = profile?.constitutionTags ?? ["痰湿质78分", "轻微气虚", "肠胃敏感"]
 
         func adapt(_ cards: [AIPlannedCardPayload]) -> [AIPlannedCardPayload] {
-            cards.map { DietaryAdaptationHelper.adaptPayload($0, diningEnvironment: diningEnv, dietaryPreferences: dietPrefs) }
+            cards.map {
+                DietaryAdaptationHelper.adaptPayload(
+                    $0,
+                    diningEnvironment: diningEnv,
+                    dietaryPreferences: dietPrefs,
+                    healthSafetyFlags: safetyFlags
+                )
+            }
         }
 
         switch outcome {
@@ -1409,7 +1441,6 @@ enum LocalContextPlanner {
     static func offlineOnboardingFollowUp(
         baseAnswers: [OnboardingInquiryAnswer],
         customSymptoms: [String] = [],
-        voiceTranscript: String = "",
         reportText: String,
         hasTongueImage: Bool,
         hasFaceImage: Bool = false
@@ -1422,7 +1453,7 @@ enum LocalContextPlanner {
             )
         }
 
-        let joined = "\(baseAnswers.map(\.answer).joined(separator: " ")) \(voiceTranscript) \(customSymptoms.joined(separator: " "))"
+        let joined = "\(baseAnswers.map(\.answer).joined(separator: " ")) \(customSymptoms.joined(separator: " "))"
         var questions: [AITriageQuestionPayload] = []
 
         if joined.contains("痰") {
@@ -1483,6 +1514,9 @@ enum LocalContextPlanner {
     }
 
     static func offlineOnboardingAssessment(
+        gender: String = "未设置",
+        ageRange: String = "未设置",
+        healthSafetyFlags: [String] = [],
         heightCM: Double,
         weightKG: Double,
         targetWeightKG: Double,
@@ -1491,21 +1525,16 @@ enum LocalContextPlanner {
         fitnessPreferences: [String],
         customSymptoms: [String] = [],
         allAnswers: [OnboardingInquiryAnswer],
-        voiceTranscript: String = "",
-        acousticSummary: String? = nil,
         reportText: String,
         hasTongueImage: Bool,
         hasFaceImage: Bool = false,
         city: String,
         weatherTempC: Double,
         weatherCondition: String,
-        weatherHumidity: Double = 68.0,
-        healthBaselineSummary: String = ""
+        weatherHumidity: Double = 68.0
     ) -> AIOnboardingConstitutionResponse {
         let trimmedReport = reportText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedVoice = voiceTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedBaseline = healthBaselineSummary.trimmingCharacters(in: .whitespacesAndNewlines)
-        let joinedAnswers = "\(allAnswers.map(\.answer).joined(separator: " ")) \(trimmedVoice) \(acousticSummary ?? "") \(trimmedBaseline) \(customSymptoms.joined(separator: " "))"
+        let joinedAnswers = "\(allAnswers.map(\.answer).joined(separator: " ")) \(customSymptoms.joined(separator: " "))"
 
         let parsed = trimmedReport.isEmpty ? nil : ConstitutionReportParser.parse(text: trimmedReport)
         let bmi = heightCM > 0 ? weightKG / pow(heightCM / 100.0, 2) : 24.0
@@ -1594,43 +1623,8 @@ enum LocalContextPlanner {
             secondary.append("轻微气虚")
         }
 
-        // HealthKit 14 天基线交叉验证：仅作佐证调节，不单独改主体质。
-        let suggestsInternalHeat = trimmedBaseline.contains("内热")
-            || trimmedBaseline.contains("阴虚")
-            || trimmedBaseline.contains("腕温偏高")
-            || trimmedBaseline.contains("心率偏高")
-        let suggestsYangDeficiency = trimmedBaseline.contains("阳虚")
-            || trimmedBaseline.contains("阳气不足")
-            || trimmedBaseline.contains("腕温偏低")
-            || trimmedBaseline.contains("心率偏低")
-        let suggestsPoorRecovery = trimmedBaseline.contains("睡眠均值")
-            || trimmedBaseline.contains("作息波动")
-            || trimmedBaseline.contains("深睡偏少")
-            || trimmedBaseline.contains("HRV 显著偏低")
-            || trimmedBaseline.contains("HRV偏低")
-
-        if suggestsInternalHeat && primary.contains("阳虚") {
-            secondary.append("兼夹虚热待辨")
-            principle = "温阳勿过燥、兼顾潜阳安神，忌纯姜大补"
-            if !isWarmHumid {
-                morningDrink = ("温热小米百合粥配鸡蛋 + 餐后陈皮茯苓平调饮", "先吃温粥垫胃；餐后陈皮 3g + 茯苓 5g，暂减纯姜片观察口干。", "心率/腕温提示内热苗头，温阳宜缓。")
-            }
-        } else if suggestsYangDeficiency && primary.contains("湿热") {
-            secondary.append("清利勿过寒")
-            principle = "清利湿热兼顾护阳，忌过寒生冷伤中"
-        } else if suggestsYangDeficiency && !secondary.contains("轻微气虚") && (primary.contains("痰湿") || primary.contains("气虚")) {
-            secondary.append("轻微气虚")
-        }
-
-        if suggestsInternalHeat && (primary.contains("湿热") || primary.contains("阴虚")) && !secondary.contains("轻度内热") {
-            secondary.append("轻度内热")
-        }
-        if suggestsPoorRecovery && !secondary.contains("睡眠恢复偏弱") {
-            secondary.append("睡眠恢复偏弱")
-        }
-
-        // 计算置信度：基础 66%，+ 报告 18%，+ 舌象 14%，+ 面色 8%，+ 语音口述 6%，+ 深度追问 6%，+ 14天基线 5%
-        var confidence = 66
+        // 计算置信度：基础 68%，+ 报告 18%，+ 舌象 14%，+ 面色 8%，+ 深度追问 6%
+        var confidence = 68
         if parsed != nil && !(parsed?.constitutionTags.isEmpty ?? true) {
             confidence += 18
         }
@@ -1640,14 +1634,8 @@ enum LocalContextPlanner {
         if hasFaceImage {
             confidence += 8
         }
-        if !trimmedVoice.isEmpty {
-            confidence += 6
-        }
         if allAnswers.count >= 5 {
             confidence += 6
-        }
-        if !trimmedBaseline.isEmpty && !trimmedBaseline.contains("暂无") {
-            confidence += 5
         }
         confidence = min(94, confidence)
 
@@ -1725,7 +1713,8 @@ enum LocalContextPlanner {
             DietaryAdaptationHelper.adaptPayload(
                 $0,
                 diningEnvironment: diningEnvironment,
-                dietaryPreferences: dietaryPreferences
+                dietaryPreferences: dietaryPreferences,
+                healthSafetyFlags: healthSafetyFlags
             )
         }
 

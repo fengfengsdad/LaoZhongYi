@@ -4,6 +4,9 @@ enum RedFlagCategory: String, Sendable {
     case giBleeding = "消化道出血风险"
     case cardiopulmonary = "心肺急症风险"
     case acuteAbdomenOrFever = "急腹症 / 感染高危"
+    case neurologicalStroke = "神经 / 卒中急症风险"
+    case severeAllergy = "严重过敏 / 气道梗阻风险"
+    case pregnancyEmergency = "孕期高危急症风险"
 }
 
 struct RedFlagAssessment: Identifiable, Sendable {
@@ -19,13 +22,64 @@ struct RedFlagAssessment: Identifiable, Sendable {
 }
 
 enum RedFlagDetector {
+    private static let negationTokens = ["没有", "并非", "未见", "并未", "排除", "不是", "无", "没", "不"]
+    private static let clauseDelimiters = CharacterSet(charactersIn: "，。；、！？,.;!? \n\t")
+
     static func evaluate(input: String) -> RedFlagAssessment? {
         let normalized = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !normalized.isEmpty else { return nil }
 
-        // 若用户明确在问句中说明“刚吃了猪血/铁剂所以黑便”，也提示核对但允许放行
+        // 1. 卒中 / 急性神经系统红线
+        let strokeKeywords = ["突发剧烈头痛", "口角歪斜", "言语不清", "单侧肢体麻木", "半身无力", "单侧无力", "偏瘫"]
+        let matchedStroke = strokeKeywords.filter { matchesPositiveKeyword(in: normalized, keyword: $0) }
+        if !matchedStroke.isEmpty {
+            return RedFlagAssessment(
+                userInput: normalized,
+                category: .neurologicalStroke,
+                matchedKeywords: matchedStroke,
+                headline: "检测到急性神经/卒中预警信号，请立即急诊就医",
+                medicalGuidance: "突发剧烈头痛、口角歪斜、言语不清或单侧肢体麻木无力属于时间窗极关键的神经急症信号，请立即静卧休息并拨打急救电话或前往急诊。",
+                suggestedDepartment: "建议科室与检查：急诊科 / 神经内科 · 头颅 CT 与卒中绿色通道",
+                falsePositiveHint: "请勿自行饮用热茶、按摩或尝试运动，以免延误黄金救治时间。",
+                allowsOverrideAsMild: false
+            )
+        }
+
+        // 2. 严重过敏 / 喉头水肿红线
+        let allergyKeywords = ["喉咙发紧", "喉头水肿", "全身风团", "过敏喘息", "过敏休克", "呼吸哮鸣"]
+        let matchedAllergy = allergyKeywords.filter { matchesPositiveKeyword(in: normalized, keyword: $0) }
+        if !matchedAllergy.isEmpty {
+            return RedFlagAssessment(
+                userInput: normalized,
+                category: .severeAllergy,
+                matchedKeywords: matchedAllergy,
+                headline: "检测到严重过敏/气道风险信号，请立即停止进食并就医",
+                medicalGuidance: "喉咙发紧、喉头水肿、全身风团或呼吸哮鸣可能提示急性过敏反应或气道受累，请立即停用一切可疑食物与代茶饮，及时急诊处理。",
+                suggestedDepartment: "建议科室与检查：急诊科 · 抗过敏抢救与气道评估",
+                falsePositiveHint: "若伴有声音嘶哑或吞咽困难，请立即拨打 120。",
+                allowsOverrideAsMild: false
+            )
+        }
+
+        // 3. 孕期高危急症红线
+        let pregnancyKeywords = ["孕期出血", "怀孕出血", "孕妇腹痛", "孕期剧烈腹痛", "胎动异常", "见红腹痛"]
+        let matchedPregnancy = pregnancyKeywords.filter { matchesPositiveKeyword(in: normalized, keyword: $0) }
+        if !matchedPregnancy.isEmpty {
+            return RedFlagAssessment(
+                userInput: normalized,
+                category: .pregnancyEmergency,
+                matchedKeywords: matchedPregnancy,
+                headline: "检测到孕期急症预警信号，请立即产科排查",
+                medicalGuidance: "孕期出现出血、腹痛或胎动异常属于产科高危信号，请立即卧床静养并联系产科急诊评估，不可自行食疗或导引。",
+                suggestedDepartment: "建议科室与检查：产科急诊 · 胎心监护与超声检查",
+                falsePositiveHint: "前往医院途中保持平卧或左侧卧，减少颠簸。",
+                allowsOverrideAsMild: false
+            )
+        }
+
+        // 4. 消化道出血高危信号（若用户明确在问句中说明“刚吃了猪血/铁剂所以黑便”，允许放行）
         let giKeywords = ["黑便", "大便发黑", "大便黑", "柏油样", "柏油便", "便血", "带血", "拉血", "吐血", "呕血"]
-        let matchedGI = giKeywords.filter { normalized.contains($0) }
+        let matchedGI = giKeywords.filter { matchesPositiveKeyword(in: normalized, keyword: $0) }
         if !matchedGI.isEmpty {
             return RedFlagAssessment(
                 userInput: normalized,
@@ -39,8 +93,9 @@ enum RedFlagDetector {
             )
         }
 
+        // 5. 心肺急症信号
         let cardiopulmonaryKeywords = ["胸痛", "胸闷气短", "压榨性胸痛", "喘不上气", "呼吸困难", "心悸出冷汗", "眼前发黑", "晕厥"]
-        let matchedCP = cardiopulmonaryKeywords.filter { normalized.contains($0) }
+        let matchedCP = cardiopulmonaryKeywords.filter { matchesPositiveKeyword(in: normalized, keyword: $0) }
         if !matchedCP.isEmpty {
             return RedFlagAssessment(
                 userInput: normalized,
@@ -54,8 +109,9 @@ enum RedFlagDetector {
             )
         }
 
+        // 6. 急腹症 / 高热信号
         let acuteKeywords = ["剧烈腹痛", "绞痛", "肚子剧痛", "高烧", "高热", "38.5", "39度", "突发剧烈腰痛", "剧烈腰痛", "视物旋转", "喷射性呕吐"]
-        let matchedAcute = acuteKeywords.filter { normalized.contains($0) }
+        let matchedAcute = acuteKeywords.filter { matchesPositiveKeyword(in: normalized, keyword: $0) }
         if !matchedAcute.isEmpty {
             return RedFlagAssessment(
                 userInput: normalized,
@@ -70,5 +126,24 @@ enum RedFlagDetector {
         }
 
         return nil
+    }
+
+    /// 过滤局部否定前缀（如「没有黑便」「不发烧」「胸不闷」），仅当存在至少一处正向出现时返回 true。
+    static func matchesPositiveKeyword(in text: String, keyword: String) -> Bool {
+        var searchStart = text.startIndex
+        while let range = text.range(of: keyword, range: searchStart..<text.endIndex) {
+            let prefixStart = text.index(range.lowerBound, offsetBy: -6, limitedBy: text.startIndex) ?? text.startIndex
+            var clausePrefix = String(text[prefixStart..<range.lowerBound])
+            if let lastDelimiter = clausePrefix.unicodeScalars.lastIndex(where: { clauseDelimiters.contains($0) }) {
+                let afterIndex = clausePrefix.unicodeScalars.index(after: lastDelimiter)
+                clausePrefix = String(clausePrefix.unicodeScalars[afterIndex...])
+            }
+            let hasNegation = negationTokens.contains { clausePrefix.contains($0) }
+            if !hasNegation {
+                return true
+            }
+            searchStart = range.upperBound
+        }
+        return false
     }
 }

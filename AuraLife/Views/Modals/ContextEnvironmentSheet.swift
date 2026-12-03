@@ -7,11 +7,9 @@ struct ContextEnvironmentSheet: View {
     @Bindable var snapshot: DailyContextSnapshot
     var profile: UserConstitutionProfile?
     let onRefreshWeather: () async -> String?
-    let onSyncHealthKit: () async -> String
     let onApplyWeatherToPlan: () -> Void
 
     @State private var isRefreshingWeather = false
-    @State private var isSyncingHealth = false
     @State private var statusMessage: String?
 
     private struct WeatherPreset: Identifiable {
@@ -36,13 +34,12 @@ struct ContextEnvironmentSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     weatherSection
                     solarTermSection
-                    healthKitSection
                     presetSimulationSection
                 }
                 .padding(16)
             }
             .background(AuraTheme.canvasBackground.ignoresSafeArea())
-            .navigationTitle("气象 · 节气 · 体征感知")
+            .navigationTitle("气象与节气感知")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -186,121 +183,6 @@ struct ContextEnvironmentSheet: View {
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
     }
 
-    private var healthKitSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("HealthKit 体征同步", systemImage: "heart.text.square.fill")
-                    .font(.headline)
-                    .foregroundStyle(AuraTheme.primaryText)
-
-                Spacer()
-
-                Button {
-                    Task {
-                        isSyncingHealth = true
-                        defer { isSyncingHealth = false }
-                        statusMessage = await onSyncHealthKit()
-                    }
-                } label: {
-                    HStack(spacing: 5) {
-                        if isSyncingHealth {
-                            ProgressView().controlSize(.mini).tint(AuraTheme.inkSlate)
-                        } else {
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                        }
-                        Text(isSyncingHealth ? "同步中" : "同步健康数据")
-                    }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AuraTheme.inkSlate)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(AuraTheme.inkSlate.opacity(0.13), in: Capsule())
-                }
-                .disabled(isSyncingHealth)
-            }
-
-            HStack(spacing: 10) {
-                healthMetricTile(
-                    title: "今日步数",
-                    value: snapshot.healthStepCount.map { "\($0) 步" } ?? "未同步"
-                )
-                healthMetricTile(
-                    title: "昨晚睡眠",
-                    value: snapshot.healthSleepHours.map { String(format: "%.1f 小时", $0) } ?? "未同步"
-                )
-                healthMetricTile(
-                    title: "最新体重",
-                    value: (snapshot.healthLatestWeightKG ?? profile?.weightKG).map { String(format: "%.1f kg", $0) } ?? "--"
-                )
-            }
-
-            Text("近 14 天生理基线（寒热虚实交叉验证）")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AuraTheme.secondaryText)
-                .padding(.top, 4)
-
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                healthMetricTile(
-                    title: "静息心率",
-                    value: snapshot.healthAvgRestingHR.map { String(format: "%.0f bpm", $0) } ?? "—"
-                )
-                healthMetricTile(
-                    title: "HRV SDNN",
-                    value: snapshot.healthAvgHRVSDNN.map { String(format: "%.0f ms", $0) } ?? "—"
-                )
-                healthMetricTile(
-                    title: "睡眠均值",
-                    value: snapshot.healthAvgSleepHours14d.map { String(format: "%.1f h", $0) } ?? "—"
-                )
-                healthMetricTile(
-                    title: "作息规律",
-                    value: snapshot.healthSleepRegularityScore.map { String(format: "%.0f 分", $0) } ?? "—"
-                )
-                healthMetricTile(
-                    title: "腕温偏差",
-                    value: snapshot.healthWristTempDeviationC.map { String(format: "%+.2f °C", $0) } ?? "—"
-                )
-                healthMetricTile(
-                    title: "经期趋势",
-                    value: snapshot.healthMenstrualTrendNote.isEmpty ? "—" : snapshot.healthMenstrualTrendNote
-                )
-            }
-
-            if !snapshot.healthBaselineSummary.isEmpty {
-                Text(snapshot.healthBaselineSummary)
-                    .font(.caption2)
-                    .foregroundStyle(AuraTheme.inkSlate)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-
-            if let statusMessage {
-                Text(statusMessage)
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.sageGreen)
-            }
-        }
-        .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
-    }
-
-    private func healthMetricTile(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption2)
-                .foregroundStyle(AuraTheme.secondaryText)
-            Text(value)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AuraTheme.primaryText)
-                .lineLimit(1)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
     private var presetSimulationSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("气候场景快速验证")
@@ -338,6 +220,12 @@ struct ContextEnvironmentSheet: View {
                     .buttonStyle(.plain)
                 }
             }
+
+            if let statusMessage {
+                Text(statusMessage)
+                    .font(.caption)
+                    .foregroundStyle(AuraTheme.sageGreen)
+            }
         }
         .padding(16)
         .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -354,7 +242,6 @@ struct ContextEnvironmentSheet: View {
         snapshot: snapshots.first!,
         profile: profiles.first,
         onRefreshWeather: { "已更新深圳 24°C 晴" },
-        onSyncHealthKit: { "已同步 HealthKit 数据" },
         onApplyWeatherToPlan: {}
     )
 }

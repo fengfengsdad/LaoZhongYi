@@ -29,8 +29,7 @@
   * **强制使用 Structured Outputs (JSON Schema)**：严禁自由字符串拼接解析，保证返回结果类型安全并具备离线降级方案（`LocalContextPlanner`）。
 * **系统框架集成**：
   * `HealthKit`：同步今日步数、睡眠时长、体重，并读取近 14 天静息心率、HRV SDNN、睡眠规律、睡眠腕温偏差，用于中医寒热虚实交叉佐证（佐证而非确诊）。
-  * `Speech` + `AVAudioEngine`：支持语音口述问诊转写与声息强弱辅助感知。
-  * `PhotosUI` / `Vision`：自然光标准化舌象与面色质检采集。
+  * `PhotosUI` / `Vision`：自然光标准化舌象与面色质检采集。口述输入依赖系统键盘听写，不申请麦克风/语音识别权限。
 
 ---
 

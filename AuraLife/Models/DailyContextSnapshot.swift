@@ -12,26 +12,11 @@ final class DailyContextSnapshot {
     var weatherWindSpeedKmh: Double = 9.0
     var weatherSource: String = "默认"
     var solarTermName: String = ""
-    var healthStepCount: Int?
-    var healthSleepHours: Double?
-    var healthLatestWeightKG: Double?
-    /// 近 14 天静息心率均值（bpm）
-    var healthAvgRestingHR: Double?
-    /// 近 14 天 HRV SDNN 均值（ms）
-    var healthAvgHRVSDNN: Double?
-    /// 近 14 天夜间睡眠时长均值（小时）
-    var healthAvgSleepHours14d: Double?
-    /// 睡眠规律度 0～100
-    var healthSleepRegularityScore: Double?
-    /// 睡眠腕温相对基线偏差（°C）
-    var healthWristTempDeviationC: Double?
-    /// 经期趋势简述
-    var healthMenstrualTrendNote: String = ""
-    /// 寒热虚实交叉验证摘要（注入 Prompt）
-    var healthBaselineSummary: String = ""
     var userReportedSymptoms: [String]
     var recoveryPhase: String
     var therapeuticPrinciple: String = "健脾化湿、温阳理气，循序渐进减重"
+    var recentVibeEventsJSON: String = ""
+    var lastQuickMoodTag: String = ""
     var regimenPhase: RegimenPhase?
 
     @Relationship(deleteRule: .cascade, inverse: \ActionCard.snapshot)
@@ -47,16 +32,6 @@ final class DailyContextSnapshot {
         weatherWindSpeedKmh: Double = 9.0,
         weatherSource: String = "默认",
         solarTermName: String = "",
-        healthStepCount: Int? = nil,
-        healthSleepHours: Double? = nil,
-        healthLatestWeightKG: Double? = nil,
-        healthAvgRestingHR: Double? = nil,
-        healthAvgHRVSDNN: Double? = nil,
-        healthAvgSleepHours14d: Double? = nil,
-        healthSleepRegularityScore: Double? = nil,
-        healthWristTempDeviationC: Double? = nil,
-        healthMenstrualTrendNote: String = "",
-        healthBaselineSummary: String = "",
         userReportedSymptoms: [String] = [],
         recoveryPhase: String = "日常稳态调理期",
         therapeuticPrinciple: String = "健脾化湿、温阳理气，循序渐进减重",
@@ -72,35 +47,11 @@ final class DailyContextSnapshot {
         self.weatherWindSpeedKmh = weatherWindSpeedKmh
         self.weatherSource = weatherSource
         self.solarTermName = solarTermName.isEmpty ? SolarTermCalculator.term(for: date).name : solarTermName
-        self.healthStepCount = healthStepCount
-        self.healthSleepHours = healthSleepHours
-        self.healthLatestWeightKG = healthLatestWeightKG
-        self.healthAvgRestingHR = healthAvgRestingHR
-        self.healthAvgHRVSDNN = healthAvgHRVSDNN
-        self.healthAvgSleepHours14d = healthAvgSleepHours14d
-        self.healthSleepRegularityScore = healthSleepRegularityScore
-        self.healthWristTempDeviationC = healthWristTempDeviationC
-        self.healthMenstrualTrendNote = healthMenstrualTrendNote
-        self.healthBaselineSummary = healthBaselineSummary
         self.userReportedSymptoms = userReportedSymptoms
         self.recoveryPhase = recoveryPhase
         self.therapeuticPrinciple = therapeuticPrinciple
         self.regimenPhase = regimenPhase
         self.actionCards = actionCards
-    }
-
-    func applyHealthKitSnapshot(_ health: HealthKitSnapshotData) {
-        healthStepCount = health.stepsToday
-        healthSleepHours = health.sleepHoursLastNight
-        healthLatestWeightKG = health.latestWeightKG
-        let baseline = health.baseline
-        healthAvgRestingHR = baseline.avgRestingHeartRateBPM
-        healthAvgHRVSDNN = baseline.avgHRVSDNNMs
-        healthAvgSleepHours14d = baseline.avgSleepHours
-        healthSleepRegularityScore = baseline.sleepRegularityScore
-        healthWristTempDeviationC = baseline.avgWristTempDeviationC
-        healthMenstrualTrendNote = baseline.menstrualTrendNote ?? ""
-        healthBaselineSummary = baseline.hasMeaningfulData ? baseline.promptLine : ""
     }
 
     var resolvedSolarTerm: (name: String, guidance: String) {
@@ -121,5 +72,29 @@ final class DailyContextSnapshot {
 
     var sortedCards: [ActionCard] {
         actionCards.sorted { $0.sortOrder < $1.sortOrder }
+    }
+
+    var recentVibeEvents: [AuraBalanceEvent] {
+        get {
+            guard let data = recentVibeEventsJSON.data(using: .utf8), !recentVibeEventsJSON.isEmpty else {
+                return []
+            }
+            return (try? JSONDecoder().decode([AuraBalanceEvent].self, from: data)) ?? []
+        }
+        set {
+            let valid = newValue.filter { $0.decayWeight(at: .now) > 0.02 }.suffix(8)
+            if let data = try? JSONEncoder().encode(Array(valid)),
+               let text = String(data: data, encoding: .utf8) {
+                recentVibeEventsJSON = text
+            } else {
+                recentVibeEventsJSON = ""
+            }
+        }
+    }
+
+    func appendVibeEvent(_ event: AuraBalanceEvent) {
+        var list = recentVibeEvents.filter { $0.decayWeight(at: .now) > 0.02 }
+        list.append(event)
+        recentVibeEvents = list
     }
 }

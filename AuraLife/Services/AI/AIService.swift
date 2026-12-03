@@ -180,6 +180,7 @@ actor AIService {
                     recognizedPhotoText: recognizedPhotoText,
                     diningEnvironment: profile?.diningEnvironment,
                     dietaryPreferences: profile?.dietaryPreferences ?? [],
+                    healthSafetyFlags: profile?.healthSafetyFlags ?? [],
                     snapshot: fallbackSnapshot
                 )
             }
@@ -236,7 +237,8 @@ actor AIService {
                     weatherCondition: snapshot.weatherCondition,
                     city: snapshot.city,
                     diningEnvironment: profile?.diningEnvironment,
-                    dietaryPreferences: profile?.dietaryPreferences ?? []
+                    dietaryPreferences: profile?.dietaryPreferences ?? [],
+                    healthSafetyFlags: profile?.healthSafetyFlags ?? []
                 )
                 return AICardSwapResponse(
                     title: fallback.title,
@@ -316,30 +318,29 @@ actor AIService {
     // MARK: - Phase 9: Onboarding Adaptive Assessment
 
     func generateAdaptiveOnboardingFollowUp(
+        gender: String = "未设置",
+        ageRange: String = "未设置",
+        healthSafetyFlags: [String] = [],
         heightCM: Double,
         weightKG: Double,
         targetWeightKG: Double,
         baseAnswers: [OnboardingInquiryAnswer],
         customSymptoms: [String] = [],
-        voiceTranscript: String = "",
-        acousticSummary: String? = nil,
         reportText: String,
         hasTongueImage: Bool,
         hasFaceImage: Bool = false,
         city: String,
         weatherTempC: Double,
-        weatherCondition: String,
-        healthBaselineSummary: String = ""
+        weatherCondition: String
     ) async throws -> AIGenerationResult<AIOnboardingFollowUpResponse> {
         let config = AIConfiguration.load()
-        AILog.info("AIService", "发起「建档十问歌自适应追问」 baseAnswers=\(baseAnswers.count), customSymptoms=\(customSymptoms.count), hasVoice=\(!voiceTranscript.isEmpty), hasTongue=\(hasTongueImage), hasFace=\(hasFaceImage), hasBaseline=\(!healthBaselineSummary.isEmpty)")
+        AILog.info("AIService", "发起「建档十问歌自适应追问」 baseAnswers=\(baseAnswers.count), customSymptoms=\(customSymptoms.count), safetyFlags=\(healthSafetyFlags.count), hasTongue=\(hasTongueImage), hasFace=\(hasFaceImage)")
 
         guard config.hasValidKey else {
             try await Task.sleep(for: .milliseconds(320))
             let demo = LocalContextPlanner.offlineOnboardingFollowUp(
                 baseAnswers: baseAnswers,
                 customSymptoms: customSymptoms,
-                voiceTranscript: voiceTranscript,
                 reportText: reportText,
                 hasTongueImage: hasTongueImage,
                 hasFaceImage: hasFaceImage
@@ -348,20 +349,20 @@ actor AIService {
         }
 
         let prompt = AIPromptBuilder.onboardingFollowUpPrompt(
+            gender: gender,
+            ageRange: ageRange,
+            healthSafetyFlags: healthSafetyFlags,
             heightCM: heightCM,
             weightKG: weightKG,
             targetWeightKG: targetWeightKG,
             baseAnswers: baseAnswers,
             customSymptoms: customSymptoms,
-            voiceTranscript: voiceTranscript,
-            acousticSummary: acousticSummary,
             reportText: reportText,
             hasTongueImage: hasTongueImage,
             hasFaceImage: hasFaceImage,
             city: city,
             weatherTempC: weatherTempC,
-            weatherCondition: weatherCondition,
-            healthBaselineSummary: healthBaselineSummary
+            weatherCondition: weatherCondition
         )
 
         let payload: AIOnboardingFollowUpResponse = try await executeStructuredRequest(
@@ -377,6 +378,9 @@ actor AIService {
     }
 
     func evaluateOnboardingConstitution(
+        gender: String = "未设置",
+        ageRange: String = "未设置",
+        healthSafetyFlags: [String] = [],
         heightCM: Double,
         weightKG: Double,
         targetWeightKG: Double,
@@ -385,8 +389,6 @@ actor AIService {
         fitnessPreferences: [String],
         customSymptoms: [String] = [],
         allAnswers: [OnboardingInquiryAnswer],
-        voiceTranscript: String = "",
-        acousticSummary: String? = nil,
         reportText: String,
         tongueImage: UIImage?,
         faceImage: UIImage? = nil,
@@ -394,24 +396,26 @@ actor AIService {
         weatherTempC: Double,
         weatherCondition: String,
         weatherHumidity: Double,
-        healthBaselineSummary: String = "",
         onStreamProgress: @Sendable (String) -> Void
     ) async throws -> AIGenerationResult<AIOnboardingConstitutionResponse> {
         let config = AIConfiguration.load()
-        AILog.info("AIService", "发起「建档四诊合参综合辨证」 answers=\(allAnswers.count), customSymptoms=\(customSymptoms.count), hasVoice=\(!voiceTranscript.isEmpty), hasTongue=\(tongueImage != nil), hasFace=\(faceImage != nil), hasBaseline=\(!healthBaselineSummary.isEmpty), provider=\(config.provider.rawValue)")
+        AILog.info("AIService", "发起「建档四诊合参综合辨证」 answers=\(allAnswers.count), customSymptoms=\(customSymptoms.count), safetyFlags=\(healthSafetyFlags.count), hasTongue=\(tongueImage != nil), hasFace=\(faceImage != nil), provider=\(config.provider.rawValue)")
 
         guard config.hasValidKey else {
             let demo = try await simulateStreaming(
                 steps: [
-                    "正在综合十问歌与语音主诉、\(city) \(Int(weatherTempC.rounded()))°C 气象基线…",
-                    healthBaselineSummary.isEmpty
-                        ? ((tongueImage != nil || faceImage != nil) ? "正在融合自然光舌象与面色特征…" : "正在评估初筛置信度与试探校准需求…")
-                        : "正在交叉验证 14 天 HealthKit 生理基线…",
+                    "正在综合十问歌与自诉兼症、\(city) \(Int(weatherTempC.rounded()))°C 气象基线…",
+                    (tongueImage != nil || faceImage != nil)
+                        ? "正在融合自然光舌象与面色特征…"
+                        : "正在校验安全闸门与试探校准需求…",
                     "正在整理老中医初诊医嘱总结…"
                 ],
                 onStreamProgress: onStreamProgress
             ) {
                 LocalContextPlanner.offlineOnboardingAssessment(
+                    gender: gender,
+                    ageRange: ageRange,
+                    healthSafetyFlags: healthSafetyFlags,
                     heightCM: heightCM,
                     weightKG: weightKG,
                     targetWeightKG: targetWeightKG,
@@ -420,22 +424,22 @@ actor AIService {
                     fitnessPreferences: fitnessPreferences,
                     customSymptoms: customSymptoms,
                     allAnswers: allAnswers,
-                    voiceTranscript: voiceTranscript,
-                    acousticSummary: acousticSummary,
                     reportText: reportText,
                     hasTongueImage: tongueImage != nil,
                     hasFaceImage: faceImage != nil,
                     city: city,
                     weatherTempC: weatherTempC,
                     weatherCondition: weatherCondition,
-                    weatherHumidity: weatherHumidity,
-                    healthBaselineSummary: healthBaselineSummary
+                    weatherHumidity: weatherHumidity
                 )
             }
             return AIGenerationResult(payload: demo, source: .offlineDemo)
         }
 
         let prompt = AIPromptBuilder.onboardingAssessmentPrompt(
+            gender: gender,
+            ageRange: ageRange,
+            healthSafetyFlags: healthSafetyFlags,
             heightCM: heightCM,
             weightKG: weightKG,
             targetWeightKG: targetWeightKG,
@@ -444,16 +448,13 @@ actor AIService {
             fitnessPreferences: fitnessPreferences,
             customSymptoms: customSymptoms,
             allAnswers: allAnswers,
-            voiceTranscript: voiceTranscript,
-            acousticSummary: acousticSummary,
             reportText: reportText,
             hasTongueImage: tongueImage != nil,
             hasFaceImage: faceImage != nil,
             city: city,
             weatherTempC: weatherTempC,
             weatherCondition: weatherCondition,
-            weatherHumidity: weatherHumidity,
-            healthBaselineSummary: healthBaselineSummary
+            weatherHumidity: weatherHumidity
         )
 
         let attachedImages = [tongueImage, faceImage].compactMap { $0 }
@@ -464,6 +465,58 @@ actor AIService {
             images: attachedImages,
             schemaName: AIStructuredSchemas.onboardingAssessmentSchemaName,
             schema: AIStructuredSchemas.onboardingAssessmentSchema,
+            onStreamProgress: onStreamProgress
+        )
+        return AIGenerationResult(payload: payload, source: .liveLLM)
+    }
+
+    // MARK: - Balance Guide (配平小笺)
+
+    func generateBalanceGuide(
+        userInput: String,
+        vibeHeadline: String,
+        allowanceLabel: String,
+        profile: AIProfileContext?,
+        snapshot: AISnapshotContext,
+        onStreamProgress: @Sendable (String) -> Void
+    ) async throws -> AIGenerationResult<AIBalanceGuideResponse> {
+        let config = AIConfiguration.load()
+        AILog.info("AIService", "发起「配平小笺」 input=\"\(userInput)\", hasKey=\(config.hasValidKey)")
+
+        guard config.hasValidKey else {
+            let demo = try await simulateStreaming(
+                steps: [
+                    "正在看一眼你当下状态与今日气候…",
+                    "正在帮你搭配少遭罪的点单与中和方案…"
+                ],
+                onStreamProgress: onStreamProgress
+            ) {
+                AuraBalanceEngine.offlineBalanceGuideResponse(
+                    input: userInput,
+                    vibeHeadline: vibeHeadline,
+                    allowanceLabel: allowanceLabel,
+                    profile: profile,
+                    snapshot: snapshot
+                )
+            }
+            return AIGenerationResult(payload: demo, source: .offlineDemo)
+        }
+
+        let prompt = AIPromptBuilder.balanceGuidePrompt(
+            userInput: userInput,
+            vibeHeadline: vibeHeadline,
+            allowanceLabel: allowanceLabel,
+            profile: profile,
+            snapshot: snapshot
+        )
+
+        let payload: AIBalanceGuideResponse = try await executeStructuredRequest(
+            config: config,
+            systemPrompt: AIPromptBuilder.systemPrompt,
+            userPrompt: prompt,
+            images: [],
+            schemaName: AIStructuredSchemas.balanceGuideSchemaName,
+            schema: AIStructuredSchemas.balanceGuideSchema,
             onStreamProgress: onStreamProgress
         )
         return AIGenerationResult(payload: payload, source: .liveLLM)
@@ -976,13 +1029,14 @@ actor AIService {
         return buildResult()
     }
 
-    private static func offlineMultiDayPlan(
+    nonisolated static func offlineMultiDayPlan(
         daysCount: Int,
         profile: AIProfileContext?,
         snapshot: AISnapshotContext
     ) -> AIMultiDayPlanResponse {
         let diningEnv = profile?.diningEnvironment ?? "居家做饭"
         let dietPrefs = profile?.dietaryPreferences ?? []
+        let safetyFlags = profile?.healthSafetyFlags ?? []
         let tempC = Int(snapshot.weatherTempC.rounded())
         let isWarmHumid = snapshot.weatherTempC >= 24.0 && snapshot.weatherHumidity >= 75.0
         let isAcute = snapshot.isAcuteRecovery
@@ -1173,7 +1227,12 @@ actor AIService {
             }
 
             let adaptedCards = rawCards.map {
-                DietaryAdaptationHelper.adaptPayload($0, diningEnvironment: diningEnv, dietaryPreferences: dietPrefs)
+                DietaryAdaptationHelper.adaptPayload(
+                    $0,
+                    diningEnvironment: diningEnv,
+                    dietaryPreferences: dietPrefs,
+                    healthSafetyFlags: safetyFlags
+                )
             }
 
             return AIDayPlanPayload(

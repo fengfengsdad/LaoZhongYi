@@ -3,7 +3,22 @@ import SwiftData
 
 @Model
 final class UserConstitutionProfile {
+    static let genderOptions = ["未设置", "女", "男"]
+    static let ageRangeOptions = ["未设置", "25岁以下", "25-35岁", "36-45岁", "46-55岁", "55岁以上"]
+    static let safetyFlagPresets = [
+        "备孕/孕期/哺乳期",
+        "生理期",
+        "控糖/高血糖",
+        "痛风/高尿酸",
+        "胃酸反流/胃溃疡",
+        "高血压",
+        "正在服药"
+    ]
+
     var id: UUID
+    var gender: String = "未设置"
+    var ageRange: String = "未设置"
+    var healthSafetyFlags: [String] = []
     var heightCM: Double
     var weightKG: Double
     var targetWeightKG: Double
@@ -21,6 +36,9 @@ final class UserConstitutionProfile {
 
     init(
         id: UUID = UUID(),
+        gender: String = "未设置",
+        ageRange: String = "未设置",
+        healthSafetyFlags: [String] = [],
         heightCM: Double = 176.5,
         weightKG: Double = 85.0,
         targetWeightKG: Double = 75.0,
@@ -37,6 +55,9 @@ final class UserConstitutionProfile {
         updatedAt: Date = .now
     ) {
         self.id = id
+        self.gender = gender
+        self.ageRange = ageRange
+        self.healthSafetyFlags = healthSafetyFlags
         self.heightCM = heightCM
         self.weightKG = weightKG
         self.targetWeightKG = targetWeightKG
@@ -51,6 +72,10 @@ final class UserConstitutionProfile {
         self.diningEnvironment = diningEnvironment
         self.rawReportSummary = rawReportSummary
         self.updatedAt = updatedAt
+    }
+
+    var hasSafetyConstraints: Bool {
+        !healthSafetyFlags.isEmpty
     }
 
     var bmi: Double {

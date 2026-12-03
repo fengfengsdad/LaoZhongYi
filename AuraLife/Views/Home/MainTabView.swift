@@ -9,14 +9,18 @@ struct MainTabView: View {
     }
 
     @State private var selectedTab: Tab = .today
+    @State private var weatherAdaptTriggerID: UUID?
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            TodayTimelineView(onNavigateToCareTab: {
-                selectedTab = .care
-            })
+            TodayTimelineView(
+                weatherAdaptTriggerID: weatherAdaptTriggerID,
+                onNavigateToCareTab: {
+                    selectedTab = .care
+                }
+            )
             .tabItem {
-                Label("今日", systemImage: "sun.max.fill")
+                Label("此刻", systemImage: "sun.max.fill")
             }
             .tag(Tab.today)
 
@@ -26,11 +30,16 @@ struct MainTabView: View {
                 }
                 .tag(Tab.care)
 
-            ProfileAndSettingsView()
-                .tabItem {
-                    Label("我的", systemImage: "person.crop.circle")
+            ProfileAndSettingsView(
+                onNavigateToTodayAndAdaptWeather: {
+                    weatherAdaptTriggerID = UUID()
+                    selectedTab = .today
                 }
-                .tag(Tab.profile)
+            )
+            .tabItem {
+                Label("我的", systemImage: "person.crop.circle")
+            }
+            .tag(Tab.profile)
         }
         .tint(AuraTheme.sageGreen)
     }

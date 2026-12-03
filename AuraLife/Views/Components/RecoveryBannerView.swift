@@ -108,7 +108,7 @@ struct RecoveryBannerView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("查看或切换天气、节气与 HealthKit 上下文")
+                .accessibilityLabel("查看或切换天气与节气上下文")
 
                 Button(action: onTapPhaseRoadmap) {
                     HStack(spacing: 5) {

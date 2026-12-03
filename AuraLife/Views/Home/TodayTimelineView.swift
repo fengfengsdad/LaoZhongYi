@@ -4,9 +4,12 @@ import SwiftUI
 import UIKit
 
 struct TodayTimelineView: View {
+    var weatherAdaptTriggerID: UUID? = nil
     var onNavigateToCareTab: (() -> Void)? = nil
 
+    @AppStorage("auralife.feature.phaseFollowUpEnabled") private var isPhaseFollowUpEnabled: Bool = false
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
 
     @Query private var profiles: [UserConstitutionProfile]
     @Query(sort: \RegimenPhase.startDate, order: .reverse) private var phases: [RegimenPhase]
@@ -19,25 +22,26 @@ struct TodayTimelineView: View {
     @State private var photoIntent: PhotoCheckInIntent = .auto
     @State private var recognizedPhotoText: String?
 
+    @State private var currentMicroActionID: String?
+    @State private var completedMicroActionIDs: Set<String> = []
+
     @State private var isProcessingCheckIn: Bool = false
     @State private var isGeneratingMultiDay: Bool = false
     @State private var streamingStatus: String?
     @State private var swappingCardIDs: Set<UUID> = []
-    @State private var isAILiveConfigured: Bool = AIConfiguration.load().hasValidKey
-    @State private var isNotificationsEnabled: Bool = NotificationPreferences.load().isEnabled
     @State private var hasSyncedInitialEnvironment: Bool = false
+    @State private var morningShiftNotice: String?
 
+    @State private var isShowingQuickBalance: Bool = false
+    @State private var pendingBalanceGuide: BalanceGuideResult?
     @State private var pendingProposal: AdjustmentProposal?
     @State private var pendingTriageSession: SymptomTriageSession?
     @State private var pendingRedFlag: RedFlagAssessment?
     @State private var isSubmittingTriage: Bool = false
-    @State private var isShowingProfile: Bool = false
-    @State private var isShowingHistory: Bool = false
-    @State private var isShowingAISettings: Bool = false
+    @State private var isShowingDayOverview: Bool = false
+    @State private var isShowingTongueCamera: Bool = false
     @State private var isShowingAILogs: Bool = false
     @State private var isShowingWeatherContext: Bool = false
-    @State private var isShowingNotifications: Bool = false
-    @State private var isShowingPhaseRoadmap: Bool = false
     @State private var isShowingPhaseFollowUp: Bool = false
     @State private var errorAlertMessage: String?
     @State private var toastMessage: String?
@@ -63,59 +67,33 @@ struct TodayTimelineView: View {
         return list[safeIndex]
     }
 
-    private var timelineCards: [ActionCard] {
-        activeSnapshot?.sortedCards ?? []
-    }
-
-    private var focusedCardID: UUID? {
-        guard let snapshot = activeSnapshot else { return nil }
-        let pending = timelineCards.filter { !$0.isCompleted }
-        if let activeWindow = pending.first(where: {
-            TimeSlotParser.isCurrentOrNextWindow(timeSlot: $0.timeSlot, on: snapshot.date)
-        }) {
-            return activeWindow.id
-        }
-        return pending.first?.id
-    }
-
-    private var isAllTodayCompleted: Bool {
-        !timelineCards.isEmpty && timelineCards.allSatisfy(\.isCompleted)
+    private var todaySnapshot: DailyContextSnapshot? {
+        orderedSnapshots.first
     }
 
     var body: some View {
         ZStack(alignment: .top) {
             AuraTheme.canvasBackground.ignoresSafeArea()
 
-            if let snapshot = activeSnapshot {
+            if let snapshot = todaySnapshot {
+                let vibe = AuraBalanceEngine.computeVibeSnapshot(
+                    profile: activeProfile,
+                    snapshot: snapshot,
+                    allSnapshots: snapshots
+                )
+                let microAction = resolvedMicroAction(for: vibe, snapshot: snapshot)
+
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        if orderedSnapshots.count > 1 {
-                            daySelectorBar
+                        minimalTopHeader(snapshot: snapshot, vibe: vibe)
+
+                        AuraOrbStageView(vibe: vibe)
+
+                        if let notice = morningShiftNotice {
+                            morningShiftBanner(notice)
                         }
 
-                        RecoveryBannerView(
-                            snapshot: snapshot,
-                            dayTitle: dayHeadline(for: selectedDayIndex),
-                            activePhase: activeRegimenPhase,
-                            completedCount: timelineCards.filter(\.isCompleted).count,
-                            totalCount: timelineCards.count,
-                            isGeneratingMultiDay: isGeneratingMultiDay,
-                            onTapWeatherContext: { isShowingWeatherContext = true },
-                            onTapPhaseRoadmap: {
-                                if let onNavigateToCareTab {
-                                    onNavigateToCareTab()
-                                } else {
-                                    isShowingPhaseRoadmap = true
-                                }
-                            },
-                            onGenerateMultiDay: {
-                                Task {
-                                    await generateMultiDayPlan(baseSnapshot: snapshot)
-                                }
-                            }
-                        )
-
-                        if selectedDayIndex == 0,
+                        if isPhaseFollowUpEnabled,
                            let currentPhase = snapshot.regimenPhase ?? activeRegimenPhase,
                            currentPhase.shouldSuggestFollowUp(on: snapshot.date) {
                             PhaseFollowUpBannerCard(
@@ -129,70 +107,39 @@ struct TodayTimelineView: View {
                                         currentPhase.lastFollowUpDate = .now
                                         try? modelContext.save()
                                     }
-                                    showToast("今日先按当前方案继续调理")
+                                    showToast("今日先按当前节奏继续")
                                 }
                             )
                         }
 
-                        VStack(spacing: 16) {
-                            ForEach(Array(timelineCards.enumerated()), id: \.element.id) { index, card in
-                                SwipeableActionCard(
-                                    card: card,
-                                    isLast: index == timelineCards.count - 1,
-                                    isSwapping: swappingCardIDs.contains(card.id),
-                                    isCurrentFocus: card.id == focusedCardID,
-                                    onToggleComplete: {
-                                        card.isCompleted.toggle()
-                                        try? modelContext.save()
-                                        Task {
-                                            await syncGentleNotifications()
-                                        }
-                                    },
-                                    onSwap: {
-                                        Task {
-                                            await swapSingleCard(card, in: snapshot)
-                                        }
-                                    }
+                        NowFocusCardView(
+                            action: microAction,
+                            isDone: completedMicroActionIDs.contains(microAction.id),
+                            onMarkDone: {
+                                handleMicroActionDone(microAction, in: snapshot)
+                            },
+                            onSwap: {
+                                let next = AuraBalanceEngine.pickMicroBalanceAction(
+                                    for: vibe,
+                                    profile: activeProfile,
+                                    snapshot: snapshot,
+                                    excludingID: microAction.id
                                 )
+                                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                                    currentMicroActionID = next.id
+                                }
                             }
-                        }
-
-                        if isAllTodayCompleted {
-                            sereneCompletionFooter
-                        }
+                        )
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 12)
+                    .padding(.top, 10)
                     .padding(.bottom, 28)
                 }
-                .scrollDismissesKeyboard(.interactively)
                 .safeAreaInset(edge: .bottom) {
-                    QuickCheckInBar(
-                        inputText: $checkInText,
-                        selectedPhotoItem: $selectedPhotoItem,
-                        photoIntent: $photoIntent,
-                        attachedImage: attachedImage,
-                        recognizedPhotoText: recognizedPhotoText,
-                        isProcessing: isProcessingCheckIn || isGeneratingMultiDay,
-                        streamingStatus: streamingStatus,
-                        onClearAttachment: {
-                            attachedImage = nil
-                            selectedPhotoItem = nil
-                            recognizedPhotoText = nil
-                            photoIntent = .auto
-                        },
-                        onTapLogs: {
-                            isShowingAILogs = true
-                        },
-                        onSubmit: {
-                            Task {
-                                await submitCheckIn()
-                            }
-                        }
-                    )
+                    bottomBalanceButtonBar
                 }
             } else {
-                ProgressView("正在准备今日顺时方案…")
+                ProgressView("正在唤醒今日气韵…")
                     .tint(AuraTheme.sageGreen)
             }
 
@@ -208,13 +155,21 @@ struct TodayTimelineView: View {
             }
         }
         .task {
-            MockDataSeeder.seedIfNeeded(in: modelContext)
-            isAILiveConfigured = AIConfiguration.load().hasValidKey
-            isNotificationsEnabled = NotificationPreferences.load().isEnabled
-            if !hasSyncedInitialEnvironment {
-                hasSyncedInitialEnvironment = true
-                _ = await refreshWeatherContext()
-                _ = await syncGentleNotifications()
+            let shouldFetchWeather = !hasSyncedInitialEnvironment
+            hasSyncedInitialEnvironment = true
+            await performDailyRolloverAndSync(fetchWeather: shouldFetchWeather)
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active else { return }
+            Task {
+                await performDailyRolloverAndSync(fetchWeather: true)
+            }
+        }
+        .onChange(of: weatherAdaptTriggerID) { _, newValue in
+            guard newValue != nil, let snapshot = todaySnapshot else { return }
+            selectedDayIndex = 0
+            Task {
+                await triggerWeatherAdaptation(for: snapshot)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .auraLifeCompleteCardFromNotification)) { notification in
@@ -226,6 +181,76 @@ struct TodayTimelineView: View {
             Task {
                 await handleAttachedPhotoSelection(newItem)
             }
+        }
+        .sheet(isPresented: $isShowingQuickBalance) {
+            QuickBalanceSheet(
+                inputText: $checkInText,
+                selectedPhotoItem: $selectedPhotoItem,
+                photoIntent: $photoIntent,
+                attachedImage: attachedImage,
+                recognizedPhotoText: recognizedPhotoText,
+                onOpenTongueCamera: {
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(250))
+                        await MainActor.run { isShowingTongueCamera = true }
+                    }
+                },
+                onClearAttachment: {
+                    attachedImage = nil
+                    selectedPhotoItem = nil
+                    recognizedPhotoText = nil
+                    photoIntent = .auto
+                },
+                onSubmit: { submittedText in
+                    checkInText = submittedText
+                    Task {
+                        await submitCheckIn(overrideInput: submittedText)
+                    }
+                }
+            )
+        }
+        .sheet(item: $pendingBalanceGuide) { guide in
+            BalanceGuideSheet(
+                guide: guide,
+                onCommitIndulge: {
+                    if let snapshot = todaySnapshot {
+                        withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                            AuraBalanceEngine.applyBalanceChoice(
+                                guide: guide,
+                                chooseAlternative: false,
+                                snapshot: snapshot,
+                                profile: activeProfile,
+                                in: modelContext
+                            )
+                            currentMicroActionID = nil
+                        }
+                        checkInText = ""
+                        showToast("已记下，气韵会在未来 24 小时帮你温和拉回")
+                        Task {
+                            _ = await syncGentleNotifications()
+                        }
+                    }
+                },
+                onChooseAlternative: {
+                    if let snapshot = todaySnapshot {
+                        withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
+                            AuraBalanceEngine.applyBalanceChoice(
+                                guide: guide,
+                                chooseAlternative: true,
+                                snapshot: snapshot,
+                                profile: activeProfile,
+                                in: modelContext
+                            )
+                            currentMicroActionID = nil
+                        }
+                        checkInText = ""
+                        showToast("已为你换成低负担解馋方案")
+                        Task {
+                            _ = await syncGentleNotifications()
+                        }
+                    }
+                }
+            )
         }
         .sheet(item: $pendingRedFlag) { assessment in
             RedFlagWarningSheet(
@@ -286,18 +311,40 @@ struct TodayTimelineView: View {
                 }
             )
         }
-        .sheet(isPresented: $isShowingProfile) {
-            if let profile = activeProfile {
-                ProfileSheetView(profile: profile)
-            }
+        .sheet(isPresented: $isShowingDayOverview) {
+            DayOverviewSheet(
+                snapshots: orderedSnapshots,
+                selectedDayIndex: $selectedDayIndex,
+                isGeneratingMultiDay: isGeneratingMultiDay,
+                swappingCardIDs: swappingCardIDs,
+                onToggleComplete: { card in
+                    card.isCompleted.toggle()
+                    try? modelContext.save()
+                    Task {
+                        _ = await syncGentleNotifications()
+                    }
+                },
+                onSwapCard: { card, snapshot in
+                    Task {
+                        await swapSingleCard(card, in: snapshot)
+                    }
+                },
+                onGenerateMultiDay: { baseSnapshot in
+                    Task {
+                        await generateMultiDayPlan(baseSnapshot: baseSnapshot)
+                    }
+                }
+            )
         }
-        .sheet(isPresented: $isShowingHistory) {
-            AdjustmentHistorySheet()
-        }
-        .sheet(isPresented: $isShowingAISettings) {
-            AISettingsSheet {
-                isAILiveConfigured = AIConfiguration.load().hasValidKey
-                showToast(isAILiveConfigured ? "已切换至云端 LLM 引擎" : "当前使用离线演示引擎")
+        .sheet(isPresented: $isShowingTongueCamera) {
+            TongueCaptureSheet(mode: .tongue) { image, quality in
+                attachedImage = image
+                photoIntent = .tongue
+                recognizedPhotoText = nil
+                showToast(quality.isWarning ? "已附舌象照（建议光线更亮些）" : "已附自然光舌象照，正在评估")
+                Task {
+                    await submitCheckIn(overrideInput: "请结合刚拍的自然光舌象评估当下状态")
+                }
             }
         }
         .sheet(isPresented: $isShowingAILogs) {
@@ -311,9 +358,6 @@ struct TodayTimelineView: View {
                     onRefreshWeather: {
                         await refreshWeatherContext()
                     },
-                    onSyncHealthKit: {
-                        await syncHealthKitMetrics()
-                    },
                     onApplyWeatherToPlan: {
                         Task {
                             await triggerWeatherAdaptation(for: snapshot)
@@ -322,31 +366,8 @@ struct TodayTimelineView: View {
                 )
             }
         }
-        .sheet(isPresented: $isShowingNotifications) {
-            NotificationSettingsSheet(
-                snapshots: orderedSnapshots,
-                onPreferencesChanged: {
-                    isNotificationsEnabled = NotificationPreferences.load().isEnabled
-                    return await syncGentleNotifications()
-                }
-            )
-        }
-        .sheet(isPresented: $isShowingPhaseRoadmap) {
-            RegimenPhaseRoadmapSheet(
-                currentPhase: activeSnapshot?.regimenPhase ?? activeRegimenPhase,
-                referenceDate: activeSnapshot?.date ?? .now,
-                onStartFollowUp: {
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(250))
-                        await MainActor.run {
-                            isShowingPhaseFollowUp = true
-                        }
-                    }
-                }
-            )
-        }
         .sheet(isPresented: $isShowingPhaseFollowUp) {
-            if let snapshot = activeSnapshot,
+            if let snapshot = todaySnapshot,
                let currentPhase = snapshot.regimenPhase ?? activeRegimenPhase {
                 PhaseFollowUpSheet(
                     currentPhase: currentPhase,
@@ -378,69 +399,222 @@ struct TodayTimelineView: View {
         }
     }
 
-    private var daySelectorBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(Array(orderedSnapshots.enumerated()), id: \.element.id) { index, snap in
-                    let isSelected = index == min(selectedDayIndex, orderedSnapshots.count - 1)
-                    Button {
-                        HapticFeedback.impact(.light)
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            selectedDayIndex = index
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(dayChipLabel(for: index, date: snap.date))
-                                .font(.caption.weight(.semibold))
-                            if snap.isAcuteRecovery {
-                                Circle()
-                                    .fill(AuraTheme.warmGinger)
-                                    .frame(width: 5, height: 5)
-                            }
-                        }
-                        .foregroundStyle(isSelected ? .white : AuraTheme.primaryText)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(
-                            isSelected ? AuraTheme.sageGreen : AuraTheme.cardSurface,
-                            in: Capsule()
-                        )
-                        .overlay(
-                            Capsule().stroke(isSelected ? Color.clear : AuraTheme.hairline, lineWidth: 1)
-                        )
-                    }
+    // MARK: - Minimal Top Header, Micro-Action & Bottom Balance Entry
+
+    private func minimalTopHeader(snapshot: DailyContextSnapshot, vibe: AuraVibeSnapshot) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                isShowingWeatherContext = true
+            } label: {
+                Label(vibe.ambientHint, systemImage: weatherSymbol(for: snapshot.weatherCondition))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(AuraTheme.secondaryText)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(AuraTheme.cardSurface, in: Capsule())
+                    .overlay(Capsule().stroke(AuraTheme.hairline, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            Button {
+                HapticFeedback.impact(.light)
+                isShowingDayOverview = true
+            } label: {
+                Label("饮食参考", systemImage: "list.bullet.below.rectangle")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(AuraTheme.primaryText)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(AuraTheme.cardSurface, in: Capsule())
+                    .overlay(Capsule().stroke(AuraTheme.hairline, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("查看全天饮食与起居参考")
+        }
+    }
+
+    private var bottomBalanceButtonBar: some View {
+        VStack(spacing: 8) {
+            if isProcessingCheckIn, let streamingStatus {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .tint(AuraTheme.sageGreen)
+                    Text(streamingStatus)
+                        .font(.caption)
+                        .foregroundStyle(AuraTheme.primaryText)
+                        .lineLimit(1)
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(AuraTheme.cardSurface, in: Capsule())
+                .overlay(Capsule().stroke(AuraTheme.sageGreen.opacity(0.35), lineWidth: 1))
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
+            Button {
+                HapticFeedback.impact(.light)
+                isShowingQuickBalance = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "sparkles")
+                        .font(.subheadline.weight(.semibold))
+                    Text("顺手配平 · 想吃点啥 / 记个状态")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(AuraTheme.sageGreen, in: Capsule())
+                .shadow(color: AuraTheme.sageGreen.opacity(0.24), radius: 10, x: 0, y: 4)
+            }
+            .disabled(isProcessingCheckIn || isGeneratingMultiDay)
+            .padding(.horizontal, 20)
+        }
+        .padding(.top, 6)
+        .padding(.bottom, 12)
+        .background(
+            LinearGradient(
+                colors: [
+                    AuraTheme.canvasBackground.opacity(0),
+                    AuraTheme.canvasBackground.opacity(0.95),
+                    AuraTheme.canvasBackground
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea(edges: .bottom)
+        )
+    }
+
+    private func resolvedMicroAction(for vibe: AuraVibeSnapshot, snapshot: DailyContextSnapshot) -> MicroBalanceAction {
+        let defaultAction = AuraBalanceEngine.pickMicroBalanceAction(
+            for: vibe,
+            profile: activeProfile,
+            snapshot: snapshot
+        )
+        guard let currentID = currentMicroActionID else {
+            return defaultAction
+        }
+        var probe = defaultAction
+        if probe.id == currentID { return probe }
+        for _ in 0..<4 {
+            probe = AuraBalanceEngine.pickMicroBalanceAction(
+                for: vibe,
+                profile: activeProfile,
+                snapshot: snapshot,
+                excludingID: probe.id
+            )
+            if probe.id == currentID { return probe }
+        }
+        return defaultAction
+    }
+
+    private func handleMicroActionDone(_ action: MicroBalanceAction, in snapshot: DailyContextSnapshot) {
+        if completedMicroActionIDs.contains(action.id) {
+            completedMicroActionIDs.remove(action.id)
+        } else {
+            completedMicroActionIDs.insert(action.id)
+            snapshot.appendVibeEvent(action.rebalanceEvent)
+            try? modelContext.save()
+            showToast("已顺好，气韵往清润平回了一点")
+        }
+    }
+
+    private func weatherSymbol(for cond: String) -> String {
+        if cond.contains("雨") { return "cloud.rain.fill" }
+        if cond.contains("风") { return "wind" }
+        if cond.contains("雪") { return "cloud.snow.fill" }
+        if cond.contains("阴") || cond.contains("多云") { return "cloud.sun.fill" }
+        return "sun.max.fill"
+    }
+
+    // MARK: - Daily Rollover & Ecological Context
+
+    private func performDailyRolloverAndSync(fetchWeather: Bool) async {
+        MockDataSeeder.seedIfNeeded(in: modelContext)
+
+        let currentProfiles = (try? modelContext.fetch(FetchDescriptor<UserConstitutionProfile>())) ?? profiles
+        let currentPhases = (try? modelContext.fetch(FetchDescriptor<RegimenPhase>(sortBy: [SortDescriptor(\.startDate, order: .reverse)]))) ?? phases
+        let currentSnapshots = (try? modelContext.fetch(FetchDescriptor<DailyContextSnapshot>(sortBy: [SortDescriptor(\.date)]))) ?? snapshots
+
+        let currentProfile = currentProfiles.first
+        let currentPhase = currentPhases.first(where: { $0.status == .active }) ?? currentPhases.first
+
+        let rollover = RegimenCoordinator.ensureTodaySnapshot(
+            in: modelContext,
+            profile: currentProfile,
+            activePhase: currentPhase,
+            existingSnapshots: currentSnapshots
+        )
+
+        if rollover.wasCreatedForNewDay {
+            selectedDayIndex = 0
+            currentMicroActionID = nil
+            completedMicroActionIDs.removeAll()
+        }
+
+        if fetchWeather {
+            _ = await refreshWeatherContext()
+        }
+
+        if rollover.wasCreatedForNewDay {
+            if let shiftNotice = RegimenCoordinator.evaluateMorningWeatherShift(
+                todaySnapshot: rollover.todaySnapshot,
+                previousTempC: rollover.previousTempC,
+                previousCondition: rollover.previousCondition,
+                profile: currentProfile,
+                in: modelContext
+            ) {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    morningShiftNotice = shiftNotice
+                }
+            } else {
+                showToast("已为你更新今日气韵")
             }
         }
+
+        _ = await syncGentleNotifications()
     }
 
-    private func dayChipLabel(for index: Int, date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "M/d"
-        let dateStr = formatter.string(from: date)
-        switch index {
-        case 0: return "今日 · \(dateStr)"
-        case 1: return "明日 · \(dateStr)"
-        case 2: return "后日 · \(dateStr)"
-        default: return "第\(index + 1)天 · \(dateStr)"
+    private func morningShiftBanner(_ notice: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "sun.haze.fill")
+                .font(.subheadline)
+                .foregroundStyle(AuraTheme.warmGinger)
+                .padding(.top, 1)
+
+            Text(notice)
+                .font(.caption)
+                .foregroundStyle(AuraTheme.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    morningShiftNotice = nil
+                }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(AuraTheme.secondaryText)
+            }
+            .buttonStyle(.plain)
         }
+        .padding(12)
+        .background(AuraTheme.warmGinger.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(AuraTheme.warmGinger.opacity(0.28), lineWidth: 1)
+        )
     }
-
-    private func dayHeadline(for index: Int) -> String {
-        switch index {
-        case 0: return "今日顺时调理"
-        case 1: return "明日顺时调理"
-        case 2: return "后日顺时调理"
-        default: return "第\(index + 1)日调理"
-        }
-    }
-
-    // MARK: - Phase 3 Ecological Context & Multimodal
 
     private func refreshWeatherContext() async -> String? {
         guard let weather = await WeatherContextService.shared.fetchCurrentWeather(),
-              let todaySnapshot = orderedSnapshots.first else {
+              let snapshot = todaySnapshot else {
             return nil
         }
 
@@ -455,24 +629,7 @@ struct TodayTimelineView: View {
         }
         try? modelContext.save()
 
-        let summary = "已更新气象（\(weather.source)）：\(todaySnapshot.city) \(Int(weather.tempC.rounded()))°C \(weather.condition) · 湿度 \(Int(weather.humidityPercent.rounded()))%"
-        return summary
-    }
-
-    private func syncHealthKitMetrics() async -> String {
-        let health = await HealthKitSyncService.shared.syncTodayMetrics()
-        if let todaySnapshot = orderedSnapshots.first {
-            todaySnapshot.applyHealthKitSnapshot(health)
-        }
-        if let weight = health.latestWeightKG, let profile = activeProfile {
-            profile.weightKG = weight
-            profile.updatedAt = .now
-        }
-        try? modelContext.save()
-        if health.baseline.hasMeaningfulData {
-            return "\(health.statusMessage)\n\(health.baseline.summaryLine)"
-        }
-        return health.statusMessage
+        return "已更新气象（\(weather.source)）：\(snapshot.city) \(Int(weather.tempC.rounded()))°C \(weather.condition)"
     }
 
     private func handleAttachedPhotoSelection(_ item: PhotosPickerItem) async {
@@ -499,7 +656,7 @@ struct TodayTimelineView: View {
                     profile.rawReportSummary = parsed.extractedText
                     profile.updatedAt = .now
                     try? modelContext.save()
-                    showToast("已从报告图片提取 \(parsed.constitutionTags.count) 项体质标签并同步画像")
+                    showToast("已从报告图片提取 \(parsed.constitutionTags.count) 项体质特征并同步")
                 }
             }
         }
@@ -510,11 +667,11 @@ struct TodayTimelineView: View {
         await submitCheckIn(overrideInput: weatherInput)
     }
 
-    // MARK: - Phase 2 & 3 AI Actions
+    // MARK: - Smart Submission Routing
 
     private func submitCheckIn(overrideInput: String? = nil, bypassRedFlag: Bool = false) async {
         let snapshotsList = orderedSnapshots
-        guard !snapshotsList.isEmpty else { return }
+        guard let snapshot = snapshotsList.first else { return }
 
         let trimmed = (overrideInput ?? checkInText).trimmingCharacters(in: .whitespacesAndNewlines)
         let effectiveInput = trimmed.isEmpty && attachedImage != nil ? photoIntent.defaultPromptHint : trimmed
@@ -526,7 +683,7 @@ struct TodayTimelineView: View {
         }
 
         isProcessingCheckIn = true
-        streamingStatus = "正在唤醒动态规划引擎…"
+        streamingStatus = "正在看一眼你此刻的状态…"
 
         defer {
             isProcessingCheckIn = false
@@ -535,6 +692,38 @@ struct TodayTimelineView: View {
 
         let profileContext = activeProfile.map(AIProfileContext.init(profile:))
         let snapshotContexts = snapshotsList.map(AISnapshotContext.init(snapshot:))
+
+        if attachedImage == nil && AuraBalanceEngine.isBalanceGuideEligible(effectiveInput) {
+            let vibe = AuraBalanceEngine.computeVibeSnapshot(
+                profile: activeProfile,
+                snapshot: snapshot,
+                allSnapshots: snapshots
+            )
+            do {
+                let result = try await AIService.shared.generateBalanceGuide(
+                    userInput: effectiveInput,
+                    vibeHeadline: vibe.headline,
+                    allowanceLabel: vibe.allowance.badgeText,
+                    profile: profileContext,
+                    snapshot: snapshotContexts[0],
+                    onStreamProgress: { progress in
+                        Task { @MainActor in
+                            streamingStatus = progress
+                        }
+                    }
+                )
+                pendingBalanceGuide = AuraBalanceEngine.makeResult(
+                    from: result.payload,
+                    userInput: effectiveInput,
+                    source: result.source
+                )
+            } catch {
+                AILog.error("UI", "配平小笺生成失败: \(error.localizedDescription)")
+                errorAlertMessage = error.localizedDescription
+            }
+            return
+        }
+
         let attachedSnapshot = attachedImage
         let intentSnapshot = photoIntent
         let ocrSnapshot = recognizedPhotoText
@@ -577,7 +766,7 @@ struct TodayTimelineView: View {
                 pendingProposal = proposal
             }
         } catch {
-            AILog.error("UI", "状态打卡微调失败: \(error.localizedDescription)")
+            AILog.error("UI", "状态微调失败: \(error.localizedDescription)")
             errorAlertMessage = error.localizedDescription
         }
     }
@@ -598,7 +787,7 @@ struct TodayTimelineView: View {
         }
 
         isSubmittingTriage = true
-        streamingStatus = "正在结合辨证结果生成调理方案…"
+        streamingStatus = "正在结合反馈生成稳妥安排…"
         defer {
             isSubmittingTriage = false
             streamingStatus = nil
@@ -659,7 +848,7 @@ struct TodayTimelineView: View {
 
     private func generateMultiDayPlan(baseSnapshot: DailyContextSnapshot) async {
         isGeneratingMultiDay = true
-        streamingStatus = "正在生成未来 3 日顺时计划…"
+        streamingStatus = "正在编排未来 3 日参考…"
 
         defer {
             isGeneratingMultiDay = false
@@ -716,7 +905,8 @@ struct TodayTimelineView: View {
                         let cardPayload = DietaryAdaptationHelper.adaptPayload(
                             rawPayload,
                             diningEnvironment: activeProfile?.diningEnvironment ?? "居家做饭",
-                            dietaryPreferences: activeProfile?.dietaryPreferences ?? []
+                            dietaryPreferences: activeProfile?.dietaryPreferences ?? [],
+                            healthSafetyFlags: activeProfile?.healthSafetyFlags ?? []
                         )
                         let card = ActionCard(
                             category: cardPayload.resolvedCategory,
@@ -748,7 +938,7 @@ struct TodayTimelineView: View {
 
             selectedDayIndex = 0
             HapticFeedback.notify(.success)
-            showToast("已生成未来 \(result.payload.days.count) 日方案（\(result.source.rawValue)）")
+            showToast("已生成未来 \(result.payload.days.count) 日参考")
             _ = await syncGentleNotifications()
         } catch {
             AILog.error("UI", "生成3日计划失败: \(error.localizedDescription)")
@@ -842,7 +1032,7 @@ struct TodayTimelineView: View {
         recognizedPhotoText = nil
         photoIntent = .auto
         pendingProposal = nil
-        showToast("已刷新动态时间轴")
+        showToast("已顺手更新你的今日安排")
         Task {
             _ = await syncGentleNotifications()
         }
@@ -866,30 +1056,45 @@ struct TodayTimelineView: View {
                 onStreamProgress: { _ in }
             )
 
+            let adaptedSwap = DietaryAdaptationHelper.adaptPayload(
+                AIPlannedCardPayload(
+                    category: card.category.rawValue,
+                    timeSlot: card.timeSlot,
+                    title: result.payload.title,
+                    actionDetail: result.payload.actionDetail,
+                    reasoning: result.payload.clampedReasoning,
+                    corePrinciple: result.payload.corePrinciple,
+                    flexibleSwapHint: result.payload.flexibleSwapHint
+                ),
+                diningEnvironment: activeProfile?.diningEnvironment ?? "居家做饭",
+                dietaryPreferences: activeProfile?.dietaryPreferences ?? [],
+                healthSafetyFlags: activeProfile?.healthSafetyFlags ?? []
+            )
+
             withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                card.title = result.payload.title
-                card.actionDetail = result.payload.actionDetail
-                card.reasoning = result.payload.clampedReasoning
-                if !result.payload.corePrinciple.isEmpty {
-                    card.corePrinciple = result.payload.corePrinciple
+                card.title = adaptedSwap.title
+                card.actionDetail = adaptedSwap.actionDetail
+                card.reasoning = adaptedSwap.clampedReasoning
+                if !adaptedSwap.corePrinciple.isEmpty {
+                    card.corePrinciple = adaptedSwap.corePrinciple
                 }
-                if !result.payload.flexibleSwapHint.isEmpty {
-                    card.flexibleSwapHint = result.payload.flexibleSwapHint
+                if !adaptedSwap.flexibleSwapHint.isEmpty {
+                    card.flexibleSwapHint = adaptedSwap.flexibleSwapHint
                 }
                 card.isCompleted = false
             }
 
             let log = ChatAdjustmentLog(
                 userInput: "卡片换一换：\(previousTitle)",
-                aiSummary: "[\(result.source.rawValue)] 局部替换为「\(result.payload.title)」",
-                affectedCardTitles: [result.payload.title],
+                aiSummary: "[\(result.source.rawValue)] 局部替换为「\(adaptedSwap.title)」",
+                affectedCardTitles: [adaptedSwap.title],
                 wasApplied: true
             )
             modelContext.insert(log)
             try? modelContext.save()
 
             HapticFeedback.impact(.light)
-            showToast("已换一换「\(card.category.displayName)」建议（\(result.source.rawValue)）")
+            showToast("已为你换了一个新建议")
             _ = await syncGentleNotifications()
         } catch {
             AILog.error("UI", "单卡换一换失败: \(error.localizedDescription)")
@@ -914,16 +1119,6 @@ struct TodayTimelineView: View {
             weatherWindSpeedKmh: template.weatherWindSpeedKmh,
             weatherSource: template.weatherSource,
             solarTermName: SolarTermCalculator.term(for: date).name,
-            healthStepCount: template.healthStepCount,
-            healthSleepHours: template.healthSleepHours,
-            healthLatestWeightKG: template.healthLatestWeightKG,
-            healthAvgRestingHR: template.healthAvgRestingHR,
-            healthAvgHRVSDNN: template.healthAvgHRVSDNN,
-            healthAvgSleepHours14d: template.healthAvgSleepHours14d,
-            healthSleepRegularityScore: template.healthSleepRegularityScore,
-            healthWristTempDeviationC: template.healthWristTempDeviationC,
-            healthMenstrualTrendNote: template.healthMenstrualTrendNote,
-            healthBaselineSummary: template.healthBaselineSummary,
             userReportedSymptoms: template.userReportedSymptoms,
             recoveryPhase: template.recoveryPhase,
             therapeuticPrinciple: template.therapeuticPrinciple,
@@ -941,136 +1136,18 @@ struct TodayTimelineView: View {
         response: AIPhaseTransitionResponse,
         source: AIServiceSource
     ) {
-        let baseDay = Calendar.current.startOfDay(for: snapshot.date)
+        RegimenCoordinator.applyPhaseTransition(
+            currentPhase: currentPhase,
+            snapshot: snapshot,
+            profile: activeProfile,
+            outcome: outcome,
+            userNote: userNote,
+            response: response,
+            source: source,
+            in: modelContext
+        )
 
-        withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
-            let boundary = response.newPhaseSpec.dietaryBoundary
-            let targetPhase: RegimenPhase
-            if response.transitionDecision == "extendCurrentStage" {
-                currentPhase.therapeuticPrinciple = response.newPhaseSpec.therapeuticPrinciple
-                currentPhase.exitCriteria = response.newPhaseSpec.exitCriteria
-                currentPhase.nextStageHint = response.newPhaseSpec.nextStageHint
-                currentPhase.plannedDays = max(currentPhase.plannedDays, response.newPhaseSpec.normalizedPlannedDays)
-                currentPhase.greenLightFoods = boundary.greenLightFoods
-                currentPhase.yellowLightFoods = boundary.yellowLightLimit
-                currentPhase.redLightFoods = boundary.redLightAvoid
-                currentPhase.dietaryFlexibilityNote = boundary.flexibilityNote
-                currentPhase.status = .active
-                currentPhase.lastFollowUpDate = .now
-                currentPhase.updatedAt = .now
-                targetPhase = currentPhase
-            } else {
-                currentPhase.status = .completed
-                currentPhase.lastFollowUpDate = .now
-                currentPhase.updatedAt = .now
-
-                let newPhase = RegimenPhase(
-                    stageKind: response.newPhaseSpec.resolvedStageKind,
-                    phaseName: response.newPhaseSpec.phaseName,
-                    therapeuticPrinciple: response.newPhaseSpec.therapeuticPrinciple,
-                    exitCriteria: response.newPhaseSpec.exitCriteria,
-                    nextStageHint: response.newPhaseSpec.nextStageHint,
-                    startDate: baseDay,
-                    plannedDays: response.newPhaseSpec.normalizedPlannedDays,
-                    status: .active,
-                    triggerSummary: "复诊评估（\(outcome.title)）",
-                    greenLightFoods: boundary.greenLightFoods,
-                    yellowLightFoods: boundary.yellowLightLimit,
-                    redLightFoods: boundary.redLightAvoid,
-                    dietaryFlexibilityNote: boundary.flexibilityNote
-                )
-                modelContext.insert(newPhase)
-                targetPhase = newPhase
-            }
-
-            snapshot.regimenPhase = targetPhase
-            snapshot.therapeuticPrinciple = targetPhase.therapeuticPrinciple
-            snapshot.recoveryPhase = targetPhase.badgeText(for: snapshot.date)
-            snapshot.userReportedSymptoms = response.remainingSymptoms
-
-            for existingCard in snapshot.actionCards {
-                modelContext.delete(existingCard)
-            }
-            snapshot.actionCards.removeAll()
-
-            var newCards: [ActionCard] = []
-            for (index, rawPayload) in response.cards.enumerated() {
-                let payload = DietaryAdaptationHelper.adaptPayload(
-                    rawPayload,
-                    diningEnvironment: activeProfile?.diningEnvironment ?? "居家做饭",
-                    dietaryPreferences: activeProfile?.dietaryPreferences ?? []
-                )
-                let card = ActionCard(
-                    category: payload.resolvedCategory,
-                    timeSlot: payload.timeSlot,
-                    title: payload.title,
-                    actionDetail: payload.actionDetail,
-                    reasoning: payload.clampedReasoning,
-                    corePrinciple: payload.corePrinciple,
-                    flexibleSwapHint: payload.flexibleSwapHint,
-                    isCompleted: false,
-                    sortOrder: index,
-                    snapshot: snapshot
-                )
-                modelContext.insert(card)
-                newCards.append(card)
-            }
-            snapshot.actionCards = newCards
-
-            let noteSuffix = userNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : " · \(userNote)"
-            let log = ChatAdjustmentLog(
-                userInput: "阶段复诊：\(outcome.title)\(noteSuffix)",
-                aiSummary: "[\(source.rawValue)] \(response.clinicalAssessment)",
-                affectedCardTitles: newCards.map(\.title),
-                wasApplied: true
-            )
-            modelContext.insert(log)
-
-            let evolution = response.evolutionSpec
-            if let profile = activeProfile {
-                if evolution.shouldUpdateProfile && !evolution.updatedConstitutionTags.isEmpty {
-                    profile.constitutionTags = evolution.updatedConstitutionTags
-                }
-                if outcome == .improved {
-                    profile.constitutionConfidencePercent = min(95, profile.constitutionConfidencePercent + 12)
-                    if profile.constitutionConfidencePercent >= 82 {
-                        profile.needsCalibrationTrial = false
-                    }
-                } else if outcome == .persistingOrWorse {
-                    profile.constitutionConfidencePercent = max(55, profile.constitutionConfidencePercent - 4)
-                    profile.needsCalibrationTrial = true
-                }
-                let trimmedTolerance = evolution.toleranceNote.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmedTolerance.isEmpty && !profile.toleranceNotes.contains(trimmedTolerance) {
-                    profile.toleranceNotes.append(trimmedTolerance)
-                    if profile.toleranceNotes.count > 6 {
-                        profile.toleranceNotes.removeFirst(profile.toleranceNotes.count - 6)
-                    }
-                }
-                profile.updatedAt = .now
-            }
-
-            let snapshotTags = evolution.updatedConstitutionTags.isEmpty
-                ? (activeProfile?.constitutionTags ?? [])
-                : evolution.updatedConstitutionTags
-
-            let record = ConstitutionEvolutionRecord(
-                date: .now,
-                phaseName: targetPhase.phaseName,
-                stageKind: targetPhase.stageKind,
-                therapeuticPrinciple: targetPhase.therapeuticPrinciple,
-                outcomeTitle: outcome.title,
-                clinicalNote: response.clinicalAssessment,
-                constitutionSnapshotTags: snapshotTags,
-                deltaSummary: evolution.deltaSummary,
-                toleranceNote: evolution.toleranceNote
-            )
-            modelContext.insert(record)
-
-            try? modelContext.save()
-        }
-
-        showToast("已完成复诊转段，进入「\(response.newPhaseSpec.phaseName)」")
+        showToast("已根据你的反馈更新阶段安排")
         Task {
             _ = await syncGentleNotifications()
         }
@@ -1121,34 +1198,8 @@ struct TodayTimelineView: View {
         return created
     }
 
-    private var sereneCompletionFooter: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "leaf.circle.fill")
-                .font(.title2)
-                .foregroundStyle(AuraTheme.sageGreen)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text("今日顺时调理已圆满")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AuraTheme.primaryText)
-                Text("脾胃安和，夜间减少进食与大量饮水，早些安歇。")
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.secondaryText)
-            }
-
-            Spacer(minLength: 0)
-        }
-        .padding(14)
-        .background(AuraTheme.sageGreen.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(AuraTheme.sageGreen.opacity(0.25), lineWidth: 1)
-        )
-    }
-
     private func syncGentleNotifications() async -> Int {
-        isNotificationsEnabled = NotificationPreferences.load().isEnabled
-        return await GentleNotificationService.shared.syncNotifications(for: orderedSnapshots)
+        await GentleNotificationService.shared.syncNotifications(for: orderedSnapshots)
     }
 
     private func markCardCompletedFromNotification(_ cardID: UUID) {
@@ -1158,7 +1209,7 @@ struct TodayTimelineView: View {
                     card.isCompleted = true
                 }
                 try? modelContext.save()
-                showToast("已在通知中完成「\(card.title)」")
+                showToast("已顺手记下「\(card.title)」")
                 Task {
                     _ = await syncGentleNotifications()
                 }

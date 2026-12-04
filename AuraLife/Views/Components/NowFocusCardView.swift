@@ -43,7 +43,7 @@ struct NowFocusCardView: View {
                     .background(AuraTheme.subtleSurface, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("换一件配平小事")
+                .accessibilityLabel("换一件当下建议")
 
                 Button {
                     HapticFeedback.impact(.medium)
@@ -54,7 +54,7 @@ struct NowFocusCardView: View {
                     HStack(spacing: 4) {
                         Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
                             .font(.subheadline)
-                        Text(isDone ? "已顺好" : "顺手做了")
+                        Text(isDone ? "已找回" : "做了这件")
                             .font(.caption.weight(.medium))
                     }
                     .foregroundStyle(isDone ? .white : AuraTheme.sageGreen)
@@ -145,11 +145,7 @@ struct NowFocusCardView: View {
             }
         }
         .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(AuraTheme.hairline, lineWidth: 1)
-        )
+        .auraFrostedCard(cornerRadius: 22)
     }
 }
 

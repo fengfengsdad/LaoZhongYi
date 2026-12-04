@@ -1,217 +1,257 @@
-import SwiftData
 import SwiftUI
 
+/// 首页气韵球的前景层：球体本身由背景 `AuraFieldView`（Metal）绘制，
+/// 这里只负责占位（把球的位置告诉气韵场）、轻点交互、状态语与归因面板。
 struct AuraOrbStageView: View {
     let vibe: AuraVibeSnapshot
+    let fieldState: AuraFieldState
+
+    @State private var showAttribution: Bool = false
+
+    private var smokeTint: Color {
+        AuraFieldPalette.smokeColor(thermal: vibe.thermal)
+    }
 
     var body: some View {
-        VStack(spacing: 16) {
-            ZStack {
-                breathingOrb
-                    .frame(width: 210, height: 210)
-
-                VStack(spacing: 8) {
-                    Text(vibe.allowance.badgeText)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(vibe.allowance.badgeColor)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 4)
-                        .background(AuraTheme.cardSurface.opacity(0.86), in: Capsule())
-                        .overlay(
-                            Capsule()
-                                .stroke(vibe.allowance.badgeColor.opacity(0.25), lineWidth: 1)
-                        )
-
-                    Text(vibe.headline)
-                        .font(.system(size: 24, weight: .semibold, design: .serif))
-                        .foregroundStyle(AuraTheme.primaryText)
-                        .multilineTextAlignment(.center)
+        VStack(spacing: 12) {
+            // 球的占位区：透明，位置实时同步给背景气韵场
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: 300)
+                .contentShape(Rectangle())
+                .onGeometryChange(for: CGRect.self) { proxy in
+                    proxy.frame(in: .global)
+                } action: { frame in
+                    fieldState.updateOrbFrame(frame)
                 }
-                .padding(.horizontal, 14)
+                .onTapGesture {
+                    toggleAttribution()
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("气韵球：\(vibe.poeticStatusLine)")
+                .accessibilityHint("轻点展开或收起此刻气韵归因")
+                .accessibilityAddTraits(.isButton)
+
+            VStack(spacing: 6) {
+                Text(vibe.poeticStatusLine)
+                    .font(.system(size: 19, weight: .medium, design: .serif))
+                    .foregroundStyle(AuraTheme.primaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 18)
+                    .contentTransition(.opacity)
+
+                Button {
+                    toggleAttribution()
+                } label: {
+                    HStack(spacing: 5) {
+                        if let activeEvent = vibe.activeEventLabel {
+                            Circle()
+                                .fill(smokeTint)
+                                .frame(width: 5, height: 5)
+                            Text(activeEvent)
+                                .foregroundStyle(AuraTheme.secondaryText)
+                            Text("·")
+                                .foregroundStyle(AuraTheme.secondaryText.opacity(0.5))
+                        }
+                        Text(showAttribution ? "收起" : "轻点光球看原因")
+                            .foregroundStyle(AuraTheme.secondaryText.opacity(0.82))
+                        Image(systemName: showAttribution ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(AuraTheme.secondaryText.opacity(0.65))
+                    }
+                    .font(.caption2.weight(.medium))
+                }
+                .buttonStyle(.plain)
             }
-            .padding(.top, 6)
 
-            Text(vibe.subtitle)
-                .font(.subheadline)
-                .foregroundStyle(AuraTheme.secondaryText)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 16)
+            if showAttribution {
+                attributionPanel
+                    .padding(.top, 4)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.bottom, 6)
+    }
 
-            if let ripple = vibe.activeRippleLabel {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(vibe.tone.primaryGradientColor)
-                        .frame(width: 5, height: 5)
-                    Text(ripple)
-                        .font(.caption2.weight(.medium))
+    private func toggleAttribution() {
+        HapticFeedback.impact(.light)
+        fieldState.registerTap()
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
+            showAttribution.toggle()
+        }
+    }
+
+    // MARK: - 此刻为何如此（只讲白话归因，不堆进度条与分数）
+
+    private var attributionPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                stateWordPill(dimension: "寒热", value: vibe.thermalStateWord, tint: smokeTint)
+                stateWordPill(dimension: "通畅", value: vibe.clarityStateWord, tint: vibe.clarity <= 0.45 ? AuraTheme.inkSlate : AuraTheme.sageGreen)
+                stateWordPill(dimension: "气力", value: vibe.vitalityStateWord, tint: vibe.vitality <= 0.45 ? AuraTheme.inkSlate : AuraTheme.warmGinger)
+            }
+
+            Divider()
+                .overlay(AuraTheme.hairline)
+
+            if vibe.causalFactors.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "leaf")
+                        .font(.caption)
+                        .foregroundStyle(AuraTheme.sageGreen)
+                    Text("天气、节律与你的底色都处在舒服区间，此刻气韵平和稳妥。")
+                        .font(.caption)
                         .foregroundStyle(AuraTheme.secondaryText)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(AuraTheme.subtleSurface.opacity(0.85), in: Capsule())
-                .transition(.opacity)
-            }
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(vibe.causalFactors) { factor in
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: factor.icon)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(tint(for: factor.dimension))
+                                .frame(width: 22, height: 22)
+                                .background(tint(for: factor.dimension).opacity(0.14), in: Circle())
 
-            threeAxisMeters
-                .padding(.top, 4)
-        }
-        .padding(.vertical, 20)
-        .padding(.horizontal, 16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .stroke(AuraTheme.hairline, lineWidth: 1)
-        )
-    }
-
-    private var breathingOrb: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            let period = vibe.tone.breathDuration
-            let phase = (sin(t * .pi * 2.0 / period) + 1.0) * 0.5
-            let driftX = cos(t * 0.50) * 9.0
-            let driftY = sin(t * 0.38) * 9.0
-            let ripplePhase = t.truncatingRemainder(dividingBy: 3.6) / 3.6
-
-            ZStack {
-                if vibe.hasRecentRipple {
-                    Circle()
-                        .stroke(
-                            vibe.tone.primaryGradientColor.opacity(0.28 * (1.0 - ripplePhase)),
-                            lineWidth: 1.4
-                        )
-                        .scaleEffect(0.82 + ripplePhase * 0.36)
-                }
-
-                // 外层漫反射晕染
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                vibe.tone.primaryGradientColor.opacity(0.26 + phase * 0.10),
-                                vibe.tone.secondaryGlowColor.opacity(0.14),
-                                Color.clear
-                            ],
-                            center: .center,
-                            startRadius: 20,
-                            endRadius: 105
-                        )
-                    )
-                    .scaleEffect(0.93 + phase * 0.08)
-
-                // 玉石/水墨主核
-                Circle()
-                    .fill(
-                        AngularGradient(
-                            colors: [
-                                vibe.tone.primaryGradientColor.opacity(0.45),
-                                vibe.tone.secondaryGlowColor.opacity(0.32),
-                                vibe.tone.primaryGradientColor.opacity(0.22),
-                                vibe.tone.primaryGradientColor.opacity(0.45)
-                            ],
-                            center: .center,
-                            angle: .degrees(t * 12.0)
-                        )
-                    )
-                    .frame(width: 142, height: 142)
-                    .blur(radius: 16)
-                    .offset(x: driftX * 0.45, y: driftY * 0.45)
-                    .scaleEffect(0.96 + phase * 0.06)
-
-                // 内核温润高光
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                Color.white.opacity(0.48),
-                                vibe.tone.primaryGradientColor.opacity(0.16),
-                                Color.clear
-                            ],
-                            center: UnitPoint(x: 0.36, y: 0.32),
-                            startRadius: 4,
-                            endRadius: 68
-                        )
-                    )
-                    .frame(width: 128, height: 128)
-                    .scaleEffect(0.97 + phase * 0.04)
-            }
-        }
-    }
-
-    private var threeAxisMeters: some View {
-        HStack(spacing: 14) {
-            axisMeter(
-                leftLabel: "偏凉",
-                rightLabel: "偏热",
-                value: vibe.thermalAxis,
-                tint: vibe.thermalAxis > 0.6 ? AuraTheme.warmGinger : AuraTheme.inkSlate
-            )
-            axisMeter(
-                leftLabel: "干爽",
-                rightLabel: "发沉",
-                value: vibe.dampnessAxis,
-                tint: vibe.dampnessAxis > 0.58 ? AuraTheme.warmGinger : AuraTheme.sageGreen
-            )
-            axisMeter(
-                leftLabel: "省电",
-                rightLabel: "满电",
-                value: vibe.energyAxis,
-                tint: vibe.energyAxis < 0.45 ? AuraTheme.inkSlate : AuraTheme.sageGreen
-            )
-        }
-        .padding(.horizontal, 6)
-    }
-
-    private func axisMeter(
-        leftLabel: String,
-        rightLabel: String,
-        value: Double,
-        tint: Color
-    ) -> some View {
-        let clamped = min(1.0, max(0.0, value))
-        return VStack(spacing: 5) {
-            HStack {
-                Text(leftLabel)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(AuraTheme.secondaryText)
-                Spacer()
-                Text(rightLabel)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(AuraTheme.secondaryText)
-            }
-
-            GeometryReader { geo in
-                let width = max(20, geo.size.width)
-                let dotX = (width - 9) * clamped
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(AuraTheme.subtleSurface)
-                        .frame(height: 4)
-
-                    Circle()
-                        .fill(tint)
-                        .frame(width: 9, height: 9)
-                        .shadow(color: tint.opacity(0.35), radius: 3, x: 0, y: 1)
-                        .offset(x: dotX)
-                        .animation(.spring(response: 0.45, dampingFraction: 0.78), value: clamped)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(factor.title)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(AuraTheme.primaryText)
+                                Text(factor.impactNote)
+                                    .font(.caption2)
+                                    .foregroundStyle(AuraTheme.secondaryText)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
                 }
             }
-            .frame(height: 9)
+        }
+        .padding(14)
+        .auraFrostedCard(cornerRadius: 20)
+    }
+
+    private func stateWordPill(dimension: String, value: String, tint: Color) -> some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(tint)
+                .frame(width: 6, height: 6)
+            Text(dimension)
+                .font(.caption2)
+                .foregroundStyle(AuraTheme.secondaryText)
+            Text(value)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AuraTheme.primaryText)
         }
         .frame(maxWidth: .infinity)
+        .padding(.vertical, 7)
+        .background(Color.white.opacity(0.06), in: Capsule())
+    }
+
+    private func tint(for dimension: AuraDimension) -> Color {
+        switch dimension {
+        case .thermal: return smokeTint
+        case .clarity: return AuraTheme.inkSlate
+        case .vitality: return AuraTheme.sageGreen
+        }
     }
 }
 
-#Preview {
-    let container = PreviewSupport.makeContainer()
-    let snapshots = (try? container.mainContext.fetch(FetchDescriptor<DailyContextSnapshot>())) ?? []
-    let profiles = (try? container.mainContext.fetch(FetchDescriptor<UserConstitutionProfile>())) ?? []
-    let vibe = AuraBalanceEngine.computeVibeSnapshot(profile: profiles.first, snapshot: snapshots.first!)
-
-    return ZStack {
-        AuraTheme.canvasBackground.ignoresSafeArea()
-        AuraOrbStageView(vibe: vibe)
-            .padding()
+extension View {
+    /// 深色半透明磨砂卡片：背后的气韵烟会被模糊、压暗，保证文字可读。
+    func auraFrostedCard(cornerRadius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return self
+            .background {
+                shape
+                    .fill(.ultraThinMaterial)
+                    .overlay(shape.fill(AuraTheme.cardSurface.opacity(0.55)))
+            }
+            .overlay(shape.stroke(AuraTheme.hairline, lineWidth: 1))
     }
+}
+
+// MARK: - Preview
+
+private struct AuraOrbPreviewHarness: View {
+    let vibe: AuraVibeSnapshot
+    @State private var fieldState = AuraFieldState()
+
+    var body: some View {
+        ZStack {
+            AuraTheme.canvasBackground.ignoresSafeArea()
+            AuraFieldView(
+                thermal: vibe.thermal,
+                clarity: vibe.clarity,
+                vitality: vibe.vitality,
+                state: fieldState
+            )
+            .ignoresSafeArea()
+
+            ScrollView {
+                VStack(spacing: 18) {
+                    AuraOrbStageView(vibe: vibe, fieldState: fieldState)
+                    ForEach(0..<3) { _ in
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(.clear)
+                            .frame(height: 180)
+                            .auraFrostedCard(cornerRadius: 22)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 20)
+            }
+        }
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+private extension AuraVibeSnapshot {
+    static func preview(
+        line: String,
+        thermal: Double,
+        clarity: Double,
+        vitality: Double,
+        factors: [AuraCausalFactor] = []
+    ) -> AuraVibeSnapshot {
+        AuraVibeSnapshot(
+            tone: .sereneClear,
+            poeticStatusLine: line,
+            headline: line,
+            allowance: .greenLight,
+            thermal: thermal,
+            clarity: clarity,
+            vitality: vitality,
+            causalFactors: factors,
+            ambientHint: "",
+            activeEventLabel: nil,
+            hasRecentConsumeRipple: false,
+            hasRecentRestoreRipple: false
+        )
+    }
+}
+
+#Preview("平和 · 清透 · 饱满") {
+    AuraOrbPreviewHarness(vibe: .preview(
+        line: "气韵清透饱满，今天很有底气",
+        thermal: 0.0, clarity: 0.9, vitality: 0.85,
+        factors: [
+            AuraCausalFactor(id: "1", dimension: .clarity, icon: "sun.horizon", title: "天朗气清 · 湿度 44%", impactNote: "外界干爽，助气韵清透", magnitude: 0.3)
+        ]
+    ))
+}
+
+#Preview("偏热 · 饱满") {
+    AuraOrbPreviewHarness(vibe: .preview(
+        line: "体表与环境偏暖散，选清爽温润口最舒服",
+        thermal: 0.8, clarity: 0.7, vitality: 0.9
+    ))
+}
+
+#Preview("偏寒 · 发沉 · 蓄能") {
+    AuraOrbPreviewHarness(vibe: .preview(
+        line: "气压偏低加上久坐，气韵有点往下沉",
+        thermal: -0.6, clarity: 0.15, vitality: 0.3
+    ))
 }

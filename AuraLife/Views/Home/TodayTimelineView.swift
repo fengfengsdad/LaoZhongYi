@@ -24,6 +24,8 @@ struct TodayTimelineView: View {
 
     @State private var currentMicroActionID: String?
     @State private var completedMicroActionIDs: Set<String> = []
+    @State private var motionActivity: MotionActivityContextSnapshot = .unavailable
+    @State private var auraFieldState = AuraFieldState()
 
     @State private var isProcessingCheckIn: Bool = false
     @State private var isGeneratingMultiDay: Bool = false
@@ -73,21 +75,31 @@ struct TodayTimelineView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            AuraTheme.canvasBackground.ignoresSafeArea()
+            AuraFieldPalette.inkBackground.ignoresSafeArea()
 
             if let snapshot = todaySnapshot {
                 let vibe = AuraBalanceEngine.computeVibeSnapshot(
                     profile: activeProfile,
                     snapshot: snapshot,
-                    allSnapshots: snapshots
+                    allSnapshots: snapshots,
+                    motion: motionActivity
                 )
                 let microAction = resolvedMicroAction(for: vibe, snapshot: snapshot)
+
+                // 固定的全屏气韵场：通透黑玻璃球 + 气韵烟（不随内容滚动）
+                AuraFieldView(
+                    thermal: vibe.thermal,
+                    clarity: vibe.clarity,
+                    vitality: vibe.vitality,
+                    state: auraFieldState
+                )
+                .ignoresSafeArea()
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         minimalTopHeader(snapshot: snapshot, vibe: vibe)
 
-                        AuraOrbStageView(vibe: vibe)
+                        AuraOrbStageView(vibe: vibe, fieldState: auraFieldState)
 
                         if let notice = morningShiftNotice {
                             morningShiftBanner(notice)
@@ -146,10 +158,10 @@ struct TodayTimelineView: View {
             if let toastMessage {
                 Text(toastMessage)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AuraTheme.primaryText)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    .background(AuraTheme.primaryText.opacity(0.88), in: Capsule())
+                    .background(.regularMaterial, in: Capsule())
                     .padding(.top, 8)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -225,7 +237,7 @@ struct TodayTimelineView: View {
                             currentMicroActionID = nil
                         }
                         checkInText = ""
-                        showToast("已记下，气韵会在未来 24 小时帮你温和拉回")
+                        showToast("已记下，气韵会在未来 24 小时帮你找回平衡")
                         Task {
                             _ = await syncGentleNotifications()
                         }
@@ -397,6 +409,11 @@ struct TodayTimelineView: View {
         } message: {
             Text(errorAlertMessage ?? "")
         }
+        // 首页统一深色（docs/01-aura-orb.md §3.1）
+        .environment(\.colorScheme, .dark)
+        .toolbarColorScheme(.dark, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
+        .toolbarBackground(AuraFieldPalette.inkBackground.opacity(0.92), for: .tabBar)
     }
 
     // MARK: - Minimal Top Header, Micro-Action & Bottom Balance Entry
@@ -411,7 +428,7 @@ struct TodayTimelineView: View {
                     .foregroundStyle(AuraTheme.secondaryText)
                     .padding(.horizontal, 11)
                     .padding(.vertical, 6)
-                    .background(AuraTheme.cardSurface, in: Capsule())
+                    .background(.ultraThinMaterial, in: Capsule())
                     .overlay(Capsule().stroke(AuraTheme.hairline, lineWidth: 1))
             }
             .buttonStyle(.plain)
@@ -427,7 +444,7 @@ struct TodayTimelineView: View {
                     .foregroundStyle(AuraTheme.primaryText)
                     .padding(.horizontal, 11)
                     .padding(.vertical, 6)
-                    .background(AuraTheme.cardSurface, in: Capsule())
+                    .background(.ultraThinMaterial, in: Capsule())
                     .overlay(Capsule().stroke(AuraTheme.hairline, lineWidth: 1))
             }
             .buttonStyle(.plain)
@@ -461,7 +478,7 @@ struct TodayTimelineView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
                         .font(.subheadline.weight(.semibold))
-                    Text("顺手配平 · 想吃点啥 / 记个状态")
+                    Text("和气韵聊聊 · 想吃点啥 / 记个状态")
                         .font(.subheadline.weight(.semibold))
                 }
                 .foregroundStyle(.white)
@@ -478,9 +495,9 @@ struct TodayTimelineView: View {
         .background(
             LinearGradient(
                 colors: [
-                    AuraTheme.canvasBackground.opacity(0),
-                    AuraTheme.canvasBackground.opacity(0.95),
-                    AuraTheme.canvasBackground
+                    AuraFieldPalette.inkBackground.opacity(0),
+                    AuraFieldPalette.inkBackground.opacity(0.9),
+                    AuraFieldPalette.inkBackground
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -519,7 +536,7 @@ struct TodayTimelineView: View {
             completedMicroActionIDs.insert(action.id)
             snapshot.appendVibeEvent(action.rebalanceEvent)
             try? modelContext.save()
-            showToast("已顺好，气韵往清润平回了一点")
+            showToast("已找回一点，气韵正在温和回稳")
         }
     }
 
@@ -559,6 +576,8 @@ struct TodayTimelineView: View {
         if fetchWeather {
             _ = await refreshWeatherContext()
         }
+
+        motionActivity = await MotionActivityContextService.shared.refreshActivitySnapshot()
 
         if rollover.wasCreatedForNewDay {
             if let shiftNotice = RegimenCoordinator.evaluateMorningWeatherShift(
@@ -618,18 +637,31 @@ struct TodayTimelineView: View {
             return nil
         }
 
+        let startOfToday = Calendar.current.startOfDay(for: .now)
+        let yesterdayTemp = snapshots
+            .filter { Calendar.current.startOfDay(for: $0.date) < startOfToday }
+            .sorted { $0.date > $1.date }
+            .first?.weatherTempC
+        let resolvedDelta24h = weather.tempDelta24hC != 0
+            ? weather.tempDelta24hC
+            : (yesterdayTemp.map { weather.tempC - $0 } ?? 0.0)
+
         for snap in orderedSnapshots {
             snap.city = weather.city
             snap.weatherTempC = weather.tempC
+            snap.weatherApparentTempC = weather.apparentTempC
             snap.weatherCondition = weather.condition
             snap.weatherHumidity = weather.humidityPercent
+            snap.weatherDewPointC = weather.dewPointC
+            snap.weatherPressureHpa = weather.pressureHpa
+            snap.weatherTempDelta24hC = resolvedDelta24h
             snap.weatherWindSpeedKmh = weather.windSpeedKmh
             snap.weatherSource = weather.source
             snap.solarTermName = SolarTermCalculator.term(for: snap.date).name
         }
         try? modelContext.save()
 
-        return "已更新气象（\(weather.source)）：\(snapshot.city) \(Int(weather.tempC.rounded()))°C \(weather.condition)"
+        return "已更新气象（\(weather.source)）：\(snapshot.city) \(Int(weather.tempC.rounded()))°C \(weather.condition) · 气压 \(Int(weather.pressureHpa.rounded()))hPa"
     }
 
     private func handleAttachedPhotoSelection(_ item: PhotosPickerItem) async {
@@ -697,7 +729,8 @@ struct TodayTimelineView: View {
             let vibe = AuraBalanceEngine.computeVibeSnapshot(
                 profile: activeProfile,
                 snapshot: snapshot,
-                allSnapshots: snapshots
+                allSnapshots: snapshots,
+                motion: motionActivity
             )
             do {
                 let result = try await AIService.shared.generateBalanceGuide(

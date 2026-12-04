@@ -182,6 +182,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = AuraLife;
 				INFOPLIST_KEY_NSCameraUsageDescription = "用于自然光引导拍摄舌象或餐食照片，辅助中医辨证与饮食微调";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于获取当前城市气温、湿度与天气，动态调整户外运动与饮食建议";
+				INFOPLIST_KEY_NSMotionUsageDescription = "用于感知白天久坐时长与日常步行负荷，让气韵球自动反映身体清透与蓄能状态";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于选择舌象、餐食或第三方体质报告截图";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -216,6 +217,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = AuraLife;
 				INFOPLIST_KEY_NSCameraUsageDescription = "用于自然光引导拍摄舌象或餐食照片，辅助中医辨证与饮食微调";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于获取当前城市气温、湿度与天气，动态调整户外运动与饮食建议";
+				INFOPLIST_KEY_NSMotionUsageDescription = "用于感知白天久坐时长与日常步行负荷，让气韵球自动反映身体清透与蓄能状态";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于选择舌象、餐食或第三方体质报告截图";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

@@ -5,8 +5,12 @@ import WeatherKit
 struct WeatherContextSnapshot: Sendable {
     let city: String
     let tempC: Double
+    let apparentTempC: Double
     let condition: String
     let humidityPercent: Double
+    let dewPointC: Double
+    let pressureHpa: Double
+    let tempDelta24hC: Double
     let windSpeedKmh: Double
     let symbolName: String
     let source: String
@@ -59,17 +63,24 @@ final class WeatherContextService: NSObject, CLLocationManagerDelegate {
             let weather = try await WeatherService.shared.weather(for: targetLocation)
             let current = weather.currentWeather
             let tempC = current.temperature.converted(to: .celsius).value
+            let apparentTempC = current.apparentTemperature.converted(to: .celsius).value
+            let dewPointC = current.dewPoint.converted(to: .celsius).value
+            let pressureHpa = current.pressure.converted(to: .hectopascals).value
             let windKmh = current.wind.speed.converted(to: .kilometersPerHour).value
             let humidityPercent = current.humidity * 100.0
             let conditionText = localizeCondition(current.condition)
 
-            AILog.info("Weather", "WeatherKit 获取成功: \(fallbackCity) \(Int(tempC.rounded()))°C \(conditionText) 湿度\(Int(humidityPercent.rounded()))% 风速\(Int(windKmh.rounded()))km/h")
+            AILog.info("Weather", "WeatherKit 获取成功: \(fallbackCity) \(Int(tempC.rounded()))°C(体感\(Int(apparentTempC.rounded()))°C) \(conditionText) 湿度\(Int(humidityPercent.rounded()))% 气压\(Int(pressureHpa.rounded()))hPa")
 
             return WeatherContextSnapshot(
                 city: fallbackCity,
                 tempC: tempC,
+                apparentTempC: apparentTempC,
                 condition: conditionText,
                 humidityPercent: humidityPercent,
+                dewPointC: dewPointC,
+                pressureHpa: pressureHpa,
+                tempDelta24hC: 0.0,
                 windSpeedKmh: windKmh,
                 symbolName: current.symbolName,
                 source: "WeatherKit"
@@ -161,7 +172,7 @@ final class WeatherContextService: NSObject, CLLocationManagerDelegate {
     private func fetchOpenMeteoWeather(for location: CLLocation, city: String) async -> WeatherContextSnapshot? {
         let lat = location.coordinate.latitude
         let lon = location.coordinate.longitude
-        let urlString = "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
+        let urlString = "https://api.open-meteo.com/v1/forecast?latitude=\(lat)&longitude=\(lon)&current=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,pressure_msl,weather_code,wind_speed_10m&daily=temperature_2m_max&past_days=1&forecast_days=1&timezone=auto"
         guard let url = URL(string: urlString) else { return nil }
 
         let config = AIConfiguration.load()
@@ -182,18 +193,32 @@ final class WeatherContextService: NSObject, CLLocationManagerDelegate {
                 return nil
             }
 
+            let apparentTempC = current["apparent_temperature"] as? Double ?? tempC
             let humidity = current["relative_humidity_2m"] as? Double ?? 65.0
+            let dewPointC = current["dew_point_2m"] as? Double ?? max(tempC - ((100.0 - humidity) / 5.0), -10.0)
+            let pressureHpa = current["pressure_msl"] as? Double ?? 1013.0
             let wind = current["wind_speed_10m"] as? Double ?? 8.0
             let code = current["weather_code"] as? Int ?? 0
             let mapped = mapWMOWeatherCode(code)
 
-            AILog.info("Weather", "Open-Meteo 获取成功: \(city) \(Int(tempC.rounded()))°C \(mapped.text) 湿度\(Int(humidity.rounded()))%")
+            var tempDelta24hC = 0.0
+            if let daily = json["daily"] as? [String: Any],
+               let maxTemps = daily["temperature_2m_max"] as? [Double],
+               maxTemps.count >= 2 {
+                tempDelta24hC = maxTemps[1] - maxTemps[0]
+            }
+
+            AILog.info("Weather", "Open-Meteo 获取成功: \(city) \(Int(tempC.rounded()))°C(体感\(Int(apparentTempC.rounded()))°C) \(mapped.text) 湿度\(Int(humidity.rounded()))% 气压\(Int(pressureHpa.rounded()))hPa 24h温差\(String(format: "%+.1f", tempDelta24hC))°C")
 
             return WeatherContextSnapshot(
                 city: city,
                 tempC: tempC,
+                apparentTempC: apparentTempC,
                 condition: mapped.text,
                 humidityPercent: humidity,
+                dewPointC: dewPointC,
+                pressureHpa: pressureHpa,
+                tempDelta24hC: tempDelta24hC,
                 windSpeedKmh: wind,
                 symbolName: mapped.symbol,
                 source: "Open-Meteo"

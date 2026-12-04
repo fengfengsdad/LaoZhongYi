@@ -16,16 +16,20 @@ struct ContextEnvironmentSheet: View {
         let id = UUID()
         let city: String
         let tempC: Double
+        let apparentTempC: Double
         let condition: String
         let humidity: Double
+        let dewPointC: Double
+        let pressureHpa: Double
+        let tempDelta24hC: Double
         let windKmh: Double
     }
 
     private let presets: [WeatherPreset] = [
-        WeatherPreset(city: "深圳", tempC: 24, condition: "晴", humidity: 68, windKmh: 9),
-        WeatherPreset(city: "北京", tempC: 6, condition: "大风", humidity: 32, windKmh: 28),
-        WeatherPreset(city: "成都", tempC: 16, condition: "小雨", humidity: 86, windKmh: 10),
-        WeatherPreset(city: "上海", tempC: 28, condition: "多云", humidity: 82, windKmh: 12)
+        WeatherPreset(city: "深圳", tempC: 23, apparentTempC: 23, condition: "晴", humidity: 44, dewPointC: 11, pressureHpa: 1016, tempDelta24hC: 0, windKmh: 8),
+        WeatherPreset(city: "北京", tempC: 5, apparentTempC: 1, condition: "大风", humidity: 30, dewPointC: -9, pressureHpa: 1024, tempDelta24hC: -7, windKmh: 28),
+        WeatherPreset(city: "成都", tempC: 15, apparentTempC: 14, condition: "小雨", humidity: 88, dewPointC: 13, pressureHpa: 1003, tempDelta24hC: -3, windKmh: 10),
+        WeatherPreset(city: "上海", tempC: 30, apparentTempC: 34, condition: "多云", humidity: 84, dewPointC: 26, pressureHpa: 1004, tempDelta24hC: 3, windKmh: 10)
     ]
 
     var body: some View {
@@ -86,7 +90,7 @@ struct ContextEnvironmentSheet: View {
                     Text("\(snapshot.city) · \(snapshot.weatherCondition)")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AuraTheme.primaryText)
-                    Text("湿度 \(Int(snapshot.weatherHumidity.rounded()))% · 风速 \(Int(snapshot.weatherWindSpeedKmh.rounded()))km/h")
+                    Text("体感 \(Int(snapshot.weatherApparentTempC.rounded()))°C · 湿度 \(Int(snapshot.weatherHumidity.rounded()))% · 气压 \(Int(snapshot.weatherPressureHpa.rounded()))hPa")
                         .font(.caption)
                         .foregroundStyle(AuraTheme.secondaryText)
                 }
@@ -198,12 +202,16 @@ struct ContextEnvironmentSheet: View {
                     Button {
                         snapshot.city = preset.city
                         snapshot.weatherTempC = preset.tempC
+                        snapshot.weatherApparentTempC = preset.apparentTempC
                         snapshot.weatherCondition = preset.condition
                         snapshot.weatherHumidity = preset.humidity
+                        snapshot.weatherDewPointC = preset.dewPointC
+                        snapshot.weatherPressureHpa = preset.pressureHpa
+                        snapshot.weatherTempDelta24hC = preset.tempDelta24hC
                         snapshot.weatherWindSpeedKmh = preset.windKmh
                         snapshot.weatherSource = "场景模拟"
                         HapticFeedback.impact(.light)
-                        statusMessage = "已切换为 \(preset.city) \(Int(preset.tempC))°C \(preset.condition)（湿度 \(Int(preset.humidity))%）"
+                        statusMessage = "已切换为 \(preset.city) 体感\(Int(preset.apparentTempC))°C \(preset.condition)（气压 \(Int(preset.pressureHpa))hPa）"
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("\(preset.city) · \(Int(preset.tempC))°C \(preset.condition)")

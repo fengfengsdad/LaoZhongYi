@@ -41,7 +41,7 @@ struct QuickBalanceSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("顺手点一下")
+                        Text("想消耗一点，还是记个状态？")
                             .font(.headline)
                             .foregroundStyle(AuraTheme.primaryText)
 
@@ -171,7 +171,7 @@ struct QuickBalanceSheet: View {
                 .padding(16)
             }
             .background(AuraTheme.canvasBackground.ignoresSafeArea())
-            .navigationTitle("顺手配平一下")
+            .navigationTitle("和气韵聊聊")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

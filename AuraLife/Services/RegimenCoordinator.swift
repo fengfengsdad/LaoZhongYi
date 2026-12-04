@@ -37,9 +37,13 @@ enum RegimenCoordinator {
         let newSnapshot = DailyContextSnapshot(
             date: now,
             weatherTempC: latestPast?.weatherTempC ?? 24.0,
+            weatherApparentTempC: latestPast?.weatherApparentTempC ?? (latestPast?.weatherTempC ?? 24.0),
             weatherCondition: latestPast?.weatherCondition ?? "晴",
             city: latestPast?.city ?? "深圳",
             weatherHumidity: latestPast?.weatherHumidity ?? 68.0,
+            weatherDewPointC: latestPast?.weatherDewPointC ?? 16.0,
+            weatherPressureHpa: latestPast?.weatherPressureHpa ?? 1013.0,
+            weatherTempDelta24hC: latestPast?.weatherTempDelta24hC ?? 0.0,
             weatherWindSpeedKmh: latestPast?.weatherWindSpeedKmh ?? 9.0,
             weatherSource: latestPast?.weatherSource ?? "沿用昨日",
             solarTermName: solar.name,

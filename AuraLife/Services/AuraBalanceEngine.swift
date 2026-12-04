@@ -55,77 +55,276 @@ struct BalanceGuideResult: Identifiable, Sendable {
 }
 
 enum AuraBalanceEngine {
-    // MARK: - 气韵实时推演（个人底色 + 实时气候 + 昼夜时辰 + 跨天24h余波）
+    // MARK: - 气韵三层实时推演（底色层 + 客观环境与步数节律层 + 24h消耗/找回事件层）
 
     @MainActor
     static func computeVibeSnapshot(
         profile: UserConstitutionProfile?,
         snapshot: DailyContextSnapshot,
         allSnapshots: [DailyContextSnapshot] = [],
+        motion: MotionActivityContextSnapshot = .unavailable,
         now: Date = .now
     ) -> AuraVibeSnapshot {
-        var thermal = 0.50
-        var dampness = 0.35
-        var energy = 0.74
+        // 连续三轴起点：温润中和(0.0)、较清透(0.70)、平稳偏满(0.72)
+        var thermal = 0.0
+        var clarity = 0.70
+        var vitality = 0.72
+        var factors: [AuraCausalFactor] = []
 
+        // ── Layer 1：个人底色（慢变量）──
         let tagsText = (profile?.constitutionTags ?? []).joined(separator: " ")
+        let safetyFlags = profile?.healthSafetyFlags ?? []
+
         if tagsText.contains("阳虚") || tagsText.contains("寒") {
-            thermal -= 0.16
-            energy -= 0.08
+            thermal -= 0.26
+            vitality -= 0.08
+            factors.append(AuraCausalFactor(
+                id: "base_cold",
+                dimension: .thermal,
+                icon: "snowflake",
+                title: "偏寒体质底色",
+                impactNote: "气韵天然偏冷，更需温煦",
+                magnitude: 0.24
+            ))
         }
         if tagsText.contains("湿热") || tagsText.contains("阴虚") || tagsText.contains("内热") {
-            thermal += 0.16
+            thermal += 0.26
+            factors.append(AuraCausalFactor(
+                id: "base_warm",
+                dimension: .thermal,
+                icon: "flame",
+                title: "偏热体质底色",
+                impactNote: "底温略高，容易生燥",
+                magnitude: 0.24
+            ))
         }
         if tagsText.contains("痰湿") || tagsText.contains("湿") {
-            dampness += 0.15
+            clarity -= 0.15
+            factors.append(AuraCausalFactor(
+                id: "base_damp",
+                dimension: .clarity,
+                icon: "drop.halffull",
+                title: "易积湿体质底色",
+                impactNote: "通畅度更容易受潮湿和甜腻影响",
+                magnitude: 0.18
+            ))
         }
         if tagsText.contains("气虚") {
-            energy -= 0.10
+            vitality -= 0.14
+            factors.append(AuraCausalFactor(
+                id: "base_qi",
+                dimension: .vitality,
+                icon: "wind",
+                title: "气虚底色",
+                impactNote: "能量余量宜留有余裕",
+                magnitude: 0.18
+            ))
+        }
+        if safetyFlags.contains(where: { $0.contains("生理期") }) {
+            vitality -= 0.15
+            thermal -= 0.08
+            factors.append(AuraCausalFactor(
+                id: "base_menstrual",
+                dimension: .vitality,
+                icon: "moon.stars",
+                title: "生理期护养阶段",
+                impactNote: "自然转入温和蓄能",
+                magnitude: 0.30
+            ))
         }
 
         if let stage = snapshot.regimenPhase?.stageKind {
             switch stage {
             case .acuteRelief:
-                dampness += 0.18
-                energy -= 0.22
+                clarity -= 0.16
+                vitality -= 0.22
+                factors.append(AuraCausalFactor(
+                    id: "stage_acute",
+                    dimension: .vitality,
+                    icon: "heart.text.square",
+                    title: "处于急性缓和期",
+                    impactNote: "优先轻柔蓄能，不宜折腾",
+                    magnitude: 0.34
+                ))
             case .dampnessClearing:
-                dampness += 0.10
-                energy -= 0.06
+                clarity -= 0.08
+                vitality -= 0.04
             case .tonifying:
-                energy += 0.04
+                vitality += 0.04
             case .maintenance:
-                dampness -= 0.08
-                energy += 0.10
+                clarity += 0.06
+                vitality += 0.08
             }
         }
 
-        // 天时自然流动：气温与湿度无需操作也会自然牵引气韵
-        if snapshot.weatherTempC <= 12.0 {
-            thermal -= 0.15
-        } else if snapshot.weatherTempC >= 27.0 {
-            thermal += 0.12
-        }
-        if snapshot.weatherHumidity >= 78.0 || snapshot.weatherCondition.contains("雨") {
-            dampness += 0.14
-        } else if snapshot.weatherHumidity <= 45.0 {
-            dampness -= 0.06
+        // ── Layer 2：客观感知层（气象 + 气压/露点/温差 + 昼夜周内节律 + iPhone CoreMotion）──
+        let effectiveTemp = snapshot.weatherApparentTempC != 0 ? snapshot.weatherApparentTempC : snapshot.weatherTempC
+        let tempShift = min(1.0, max(-1.0, (effectiveTemp - 21.0) / 14.0)) * 0.44
+        thermal += tempShift
+
+        let windChill = (effectiveTemp <= 16.0 && snapshot.weatherWindSpeedKmh >= 18.0) ? -0.14 : 0.0
+        thermal += windChill
+
+        if tempShift + windChill <= -0.16 {
+            let chillNote = windChill < 0 ? "寒风加重偏凉感" : "环境温度偏凉"
+            factors.append(AuraCausalFactor(
+                id: "weather_cold",
+                dimension: .thermal,
+                icon: "thermometer.snowflake",
+                title: "\(snapshot.city)体感 \(Int(effectiveTemp.rounded()))°C",
+                impactNote: chillNote,
+                magnitude: abs(tempShift + windChill) + 0.12
+            ))
+        } else if tempShift >= 0.16 {
+            factors.append(AuraCausalFactor(
+                id: "weather_warm",
+                dimension: .thermal,
+                icon: "sun.max",
+                title: "\(snapshot.city)体感 \(Int(effectiveTemp.rounded()))°C",
+                impactNote: "外界温热，气韵偏暖散",
+                magnitude: abs(tempShift) + 0.12
+            ))
         }
 
-        // 昼夜时辰节律：早上柔和唤醒、午后略易犯沉、夜间自然收束
-        let hour = Calendar.current.component(.hour, from: now)
+        if snapshot.weatherTempDelta24hC <= -4.5 {
+            thermal -= 0.18
+            vitality -= 0.06
+            factors.append(AuraCausalFactor(
+                id: "weather_drop",
+                dimension: .thermal,
+                icon: "arrow.down.right",
+                title: "24 小时骤降 \(Int(abs(snapshot.weatherTempDelta24hC).rounded()))°C",
+                impactNote: "忽冷易耗阳气，球色微收",
+                magnitude: 0.36
+            ))
+        }
+
+        let isLowPressure = snapshot.weatherPressureHpa > 800 && snapshot.weatherPressureHpa <= 1007.0
+        let isHighHumidity = snapshot.weatherHumidity >= 76.0 || snapshot.weatherDewPointC >= 20.0 || snapshot.weatherCondition.contains("雨")
+
+        if isLowPressure {
+            clarity -= 0.16
+            vitality -= 0.05
+        }
+        if isHighHumidity {
+            clarity -= 0.18
+        } else if snapshot.weatherHumidity <= 46.0 && !snapshot.weatherCondition.contains("雨") {
+            clarity += 0.10
+        }
+
+        if isLowPressure && isHighHumidity {
+            factors.append(AuraCausalFactor(
+                id: "weather_pressure_humid",
+                dimension: .clarity,
+                icon: "cloud.rain",
+                title: "气压偏低 (\(Int(snapshot.weatherPressureHpa.rounded())) hPa) · 湿度 \(Int(snapshot.weatherHumidity.rounded()))%",
+                impactNote: "低气压叠加潮闷，墨雾加重下沉",
+                magnitude: 0.42
+            ))
+        } else if isLowPressure {
+            factors.append(AuraCausalFactor(
+                id: "weather_pressure",
+                dimension: .clarity,
+                icon: "gauge.with.dots.needle.33percent",
+                title: "海平面气压偏低 (\(Int(snapshot.weatherPressureHpa.rounded())) hPa)",
+                impactNote: "气压沉闷，身体易感发重",
+                magnitude: 0.32
+            ))
+        } else if isHighHumidity {
+            factors.append(AuraCausalFactor(
+                id: "weather_humid",
+                dimension: .clarity,
+                icon: "humidity",
+                title: "\(snapshot.weatherCondition) · 湿度 \(Int(snapshot.weatherHumidity.rounded()))%",
+                impactNote: "空气湿重，通畅度略降",
+                magnitude: 0.30
+            ))
+        } else if snapshot.weatherHumidity <= 48.0 && snapshot.weatherCondition.contains("晴") {
+            factors.append(AuraCausalFactor(
+                id: "weather_clear",
+                dimension: .clarity,
+                icon: "sun.horizon",
+                title: "天朗气清 · 湿度 \(Int(snapshot.weatherHumidity.rounded()))%",
+                impactNote: "外界干爽，助气韵清透",
+                magnitude: 0.16
+            ))
+        }
+
+        // iPhone CoreMotion 本机被动活动推演
+        if motion.isSedentaryDaytime(at: now) {
+            clarity -= 0.16
+            vitality -= 0.04
+            factors.append(AuraCausalFactor(
+                id: "motion_sedentary",
+                dimension: .clarity,
+                icon: "chair.lounge",
+                title: "近 2.5 小时仅走 \(motion.recentSteps2_5h) 步",
+                impactNote: "白天久坐不动，气机容易发沉",
+                magnitude: 0.35
+            ))
+        } else if motion.hasRecentWalkBoost {
+            clarity += 0.12
+            vitality += 0.05
+            factors.append(AuraCausalFactor(
+                id: "motion_walk",
+                dimension: .clarity,
+                icon: "figure.walk",
+                title: "近 2.5 小时步行 \(motion.recentSteps2_5h) 步",
+                impactNote: "适度走动让气韵更清透轻盈",
+                magnitude: 0.25
+            ))
+        }
+
+        if motion.hasHighDailyLoad {
+            vitality -= 0.18
+            factors.append(AuraCausalFactor(
+                id: "motion_load",
+                dimension: .vitality,
+                icon: "shoeprints.fill",
+                title: "今日已走 \(motion.todaySteps) 步",
+                impactNote: "体力消耗偏大，转入舒缓蓄能",
+                magnitude: 0.34
+            ))
+        }
+
+        // 昼夜与周内节律
+        let calendar = Calendar.current
+        let hour = calendar.component(.hour, from: now)
+        let weekday = calendar.component(.weekday, from: now) // 1=Sun, 2=Mon...6=Fri, 7=Sat
+
         switch hour {
-        case 6...9:
-            energy -= 0.04
-        case 13...16:
-            dampness += 0.06
-            energy -= 0.04
-        case 21...23, 0...5:
-            energy -= 0.08
+        case 22...23, 0...5:
+            vitality -= 0.24
+            factors.append(AuraCausalFactor(
+                id: "circadian_night",
+                dimension: .vitality,
+                icon: "moon.stars.fill",
+                title: "夜深收束时段",
+                impactNote: "光球自然收拢，进入蓄能休养",
+                magnitude: 0.33
+            ))
+        case 13...15:
+            clarity -= 0.07
+            vitality -= 0.07
+            factors.append(AuraCausalFactor(
+                id: "circadian_afternoon",
+                dimension: .vitality,
+                icon: "sun.haze",
+                title: "午后生理小低谷",
+                impactNote: "轻微犯困发沉属正常节律",
+                magnitude: 0.15
+            ))
+        case 6...8:
+            vitality -= 0.05
         default:
             break
         }
 
-        // 跨快照读取最近 24 小时全部微行为事件（昨晚的余波今早依然连续可见）
+        if (2...6).contains(weekday) && hour >= 17 && hour < 22 {
+            vitality -= 0.06
+        }
+
+        // ── Layer 3：近 24 小时消耗 / 找回事件层（线性衰减）──
         let sourceSnapshots = allSnapshots.isEmpty ? [snapshot] : allSnapshots
         var seenIDs = Set<UUID>()
         let activeEvents = sourceSnapshots
@@ -138,73 +337,122 @@ enum AuraBalanceEngine {
 
         for event in activeEvents {
             let weight = event.decayWeight(at: now)
-            thermal += event.thermalDelta * weight
-            dampness += event.dampnessDelta * weight
-            energy += event.energyDelta * weight
+            thermal += event.thermalDelta * weight * 1.4
+            clarity -= event.dampnessDelta * weight
+            vitality += event.energyDelta * weight
         }
 
-        thermal = min(1.0, max(0.0, thermal))
-        dampness = min(1.0, max(0.0, dampness))
-        energy = min(1.0, max(0.0, energy))
+        if let latestEvent = activeEvents.last {
+            let weight = latestEvent.decayWeight(at: now)
+            let isRestore = latestEvent.isRestoring
+            factors.append(AuraCausalFactor(
+                id: "event_\(latestEvent.id.uuidString)",
+                dimension: abs(latestEvent.dampnessDelta) >= abs(latestEvent.energyDelta) ? .clarity : .vitality,
+                icon: isRestore ? "leaf.fill" : "cup.and.saucer.fill",
+                title: isRestore ? "刚找回：\(latestEvent.label)" : "消化中：\(latestEvent.label)",
+                impactNote: isRestore ? "气韵正在温和回稳" : "余波会在 24 小时内自然散去",
+                magnitude: 0.45 * max(0.45, weight)
+            ))
+        }
+
+        thermal = min(1.0, max(-1.0, thermal))
+        clarity = min(1.0, max(0.0, clarity))
+        vitality = min(1.0, max(0.0, vitality))
 
         let latestEvent = activeEvents.last
-        let hasRecentRipple = activeEvents.contains { $0.dampnessDelta > 0.08 || $0.energyDelta < -0.10 }
+        let hasRecentConsumeRipple = activeEvents.contains { !$0.isRestoring && ($0.dampnessDelta > 0.08 || $0.energyDelta < -0.10) }
+        let hasRecentRestoreRipple = latestEvent?.isRestoring ?? false
 
+        // 排序选出最具解释力的 Top 3 归因
+        let topFactors = Array(
+            factors
+                .sorted { $0.magnitude > $1.magnitude }
+                .prefix(3)
+        )
+
+        // 生成唯一一句极简神态语与综合基调
         let tone: AuraMoodTone
         let headline: String
-        let subtitle: String
+        let poeticStatusLine: String
         let allowance: IndulgenceAllowance
 
-        if snapshot.regimenPhase?.stageKind == .acuteRelief || energy < 0.45 {
-            tone = .lowBattery
-            headline = "电量偏低 · 宜暖休"
-            subtitle = "今天底子略薄，先吃口热乎好消化的回回血，别急着硬撑。"
+        if snapshot.regimenPhase?.stageKind == .acuteRelief || vitality <= 0.44 {
+            tone = .recharging
+            headline = "正在蓄能 · 宜温缓"
+            if hour >= 22 || hour < 6 {
+                poeticStatusLine = "夜深转入蓄能，放下杂念好好歇一歇"
+            } else if motion.hasHighDailyLoad {
+                poeticStatusLine = "今天走得不少，光球正在温柔蓄能"
+            } else {
+                poeticStatusLine = "气力偏低正在蓄能，宜吃口热乎的慢慢回血"
+            }
             allowance = .gentleCare
-        } else if thermal >= 0.64 || (dampness >= 0.64 && thermal >= 0.50) {
+        } else if clarity <= 0.44 && thermal >= 0.22 {
             tone = .warmAmber
-            headline = "略有一点腻 · 宜清顺"
-            subtitle = hasRecentRipple
-                ? "刚有些甜腻或温燥波动，顺手做件清顺小事就能慢慢平回来。"
-                : "体内略有些燥腻感，今天选清爽微甜口会更舒服。"
+            headline = "偏暖微滞 · 宜清顺"
+            poeticStatusLine = hasRecentConsumeRipple
+                ? "刚有些温燥甜腻波动，做件清顺小事就能慢慢平回来"
+                : "外界偏闷且底温略高，气韵有些黏滞发沉"
             allowance = .moderate
-        } else if thermal <= 0.36 || (dampness >= 0.60 && thermal < 0.50) {
+        } else if clarity <= 0.44 {
             tone = .coolHeavy
-            headline = "外寒偏沉 · 今日宜暖"
-            subtitle = "天气偏凉或湿气重，热汤热茶打底，晚上泡个温水脚最解乏。"
+            headline = "气韵偏沉 · 宜疏通"
+            if motion.isSedentaryDaytime(at: now) && (isLowPressure || isHighHumidity) {
+                poeticStatusLine = "气压偏低加上久坐，气韵有点往下沉"
+            } else if isLowPressure || isHighHumidity {
+                poeticStatusLine = "空气湿闷气压低，气韵像起了一层薄雾"
+            } else if motion.isSedentaryDaytime(at: now) {
+                poeticStatusLine = "坐太久没动弹，起身透口气就能轻快回来"
+            } else {
+                poeticStatusLine = "此刻略有一点发沉，动一动或喝口热茶就顺了"
+            }
+            allowance = .moderate
+        } else if thermal <= -0.32 {
+            tone = .coolHeavy
+            headline = "偏寒微敛 · 今日宜暖"
+            poeticStatusLine = snapshot.weatherTempDelta24hC <= -4.5
+                ? "气温骤降玉色偏寒，热汤热茶护住暖意"
+                : "天色偏凉气韵微敛，宜喝口温热的把暖意找回来"
+            allowance = .moderate
+        } else if thermal >= 0.34 {
+            tone = .warmAmber
+            headline = "微暖偏燥 · 宜润清"
+            poeticStatusLine = "体表与环境偏暖散，选清爽温润口最舒服"
             allowance = .moderate
         } else if hour >= 21 || hour < 6 {
             tone = .sereneClear
             headline = "气韵安和 · 宜收神"
-            subtitle = "今天整体挺稳，夜里减少刷屏和进食，安心睡个好觉。"
+            poeticStatusLine = "今日气韵安稳清和，夜里少刷屏安心入静"
             allowance = .greenLight
         } else {
             tone = .sereneClear
-            headline = "气韵清润 · 自在吃"
-            subtitle = "这几天状态挺稳，正常点外卖或偶尔喝杯奶茶、吃顿好的都没负担。"
+            headline = "气韵清透 · 饱满自在"
+            poeticStatusLine = vitality >= 0.72
+                ? "气韵清透饱满，今天很有底气，自在生活就好"
+                : "气韵温润清透，状态稳稳的，正常吃喝无负担"
             allowance = .greenLight
         }
 
         let solar = snapshot.resolvedSolarTerm
         let ambientHint = "\(snapshot.city) \(Int(snapshot.weatherTempC.rounded()))°C \(snapshot.weatherCondition) · \(solar.name)"
 
-        let rippleLabel: String? = latestEvent.map { event in
-            if event.energyDelta > 0.08 || event.dampnessDelta < -0.08 {
-                return "已顺一下：\(event.label)"
-            }
-            return "消化中：\(event.label)"
+        let eventLabel: String? = latestEvent.map { event in
+            event.isRestoring ? "已找回一点：\(event.label)" : "消化中：\(event.label)"
         }
 
         return AuraVibeSnapshot(
             tone: tone,
+            poeticStatusLine: poeticStatusLine,
             headline: headline,
-            subtitle: subtitle,
             allowance: allowance,
-            thermalAxis: thermal,
-            dampnessAxis: dampness,
-            energyAxis: energy,
+            thermal: thermal,
+            clarity: clarity,
+            vitality: vitality,
+            causalFactors: topFactors,
             ambientHint: ambientHint,
-            activeRippleLabel: rippleLabel,
-            hasRecentRipple: hasRecentRipple
+            activeEventLabel: eventLabel,
+            hasRecentConsumeRipple: hasRecentConsumeRipple,
+            hasRecentRestoreRipple: hasRecentRestoreRipple
         )
     }
 
@@ -268,14 +516,14 @@ enum AuraBalanceEngine {
 
         // 2. 捏一捏（穴位按揉，1 分钟零成本）
         let acupressureAction: MicroBalanceAction
-        if vibe.tone == .lowBattery {
+        if vibe.tone == .recharging {
             acupressureAction = MicroBalanceAction(
                 id: "acupressure_head",
                 kind: .acupressure,
                 timeHint: "工位 1 分钟",
                 title: "按揉太阳穴 + 搓热耳廓 1 分钟",
                 detail: "双手食指轻轻打圈按太阳穴 30 秒，再把两只耳朵搓热，比硬灌冰美式提神舒服得多。",
-                whyNote: "电量偏低时疏通头部气血，缓解眼酸和脑子发蒙。",
+                whyNote: "气力蓄能阶段疏通头部气血，缓解眼酸和脑子发蒙。",
                 takeawayKeywords: [],
                 takeawayOrderNote: nil,
                 rebalanceEvent: AuraBalanceEvent(label: "按揉提神", thermalDelta: 0.02, dampnessDelta: -0.05, energyDelta: 0.14)
@@ -303,7 +551,7 @@ enum AuraBalanceEngine {
         } else if vibe.tone == .warmAmber {
             drinkTitle = "泡杯热大麦茶或陈皮水，压压腻味"
             drinkDetail = "工位接热水焖 3 分钟小口温饮，下午别再点加奶盖的冰饮。"
-        } else if vibe.tone == .lowBattery && hour < 12 {
+        } else if vibe.tone == .recharging && hour < 12 {
             drinkTitle = "先喝半杯热豆浆/热燕麦，别空腹冰咖啡"
             drinkDetail = "路过便利店顺手带一份热饮+鸡蛋垫垫胃，上午专注力会稳很多。"
         } else {
@@ -354,14 +602,16 @@ enum AuraBalanceEngine {
             )
         }
 
-        // 按时段与当下状态智能排序：饭点优先外卖点单，其余优先捏穴位/喝水/微动作
+        // 按时段与当下状态智能排序：饭点优先外卖点单，久坐发沉优先拉伸疏通，刚消耗优先穴位/热茶
         let isMealWindow = (11...13).contains(hour) || (17...19).contains(hour)
         if isMealWindow {
             return [takeawayAction, drinkAction, acupressureAction, moveAction]
         } else if hour >= 20 {
             return [moveAction, acupressureAction, drinkAction, takeawayAction]
-        } else if vibe.hasRecentRipple || vibe.tone == .warmAmber {
+        } else if vibe.hasRecentConsumeRipple || vibe.tone == .warmAmber {
             return [acupressureAction, drinkAction, moveAction, takeawayAction]
+        } else if vibe.clarity <= 0.48 {
+            return [moveAction, drinkAction, acupressureAction, takeawayAction]
         } else {
             return [drinkAction, acupressureAction, moveAction, takeawayAction]
         }

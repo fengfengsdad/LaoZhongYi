@@ -67,9 +67,9 @@ struct BalanceGuideSheet: View {
                     .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
 
-                    // 3. 顺手拉回平衡
+                    // 3. 之后怎么找回平衡
                     VStack(alignment: .leading, spacing: 8) {
-                        Label("之后顺手拉回平衡", systemImage: "leaf.fill")
+                        Label("之后怎么找回平衡", systemImage: "leaf.fill")
                             .font(.headline)
                             .foregroundStyle(AuraTheme.primaryText)
 
@@ -99,7 +99,7 @@ struct BalanceGuideSheet: View {
                 .padding(.bottom, 24)
             }
             .background(AuraTheme.canvasBackground.ignoresSafeArea())
-            .navigationTitle("配平小笺")
+            .navigationTitle("找回平衡指南")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -116,7 +116,7 @@ struct BalanceGuideSheet: View {
                         onCommitIndulge()
                         dismiss()
                     } label: {
-                        Text("就点了，帮我记一下")
+                        Text("就这样，帮我记着找回")
                             .font(.headline)
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)

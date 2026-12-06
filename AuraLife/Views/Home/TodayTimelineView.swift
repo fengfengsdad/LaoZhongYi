@@ -24,10 +24,16 @@ struct TodayTimelineView: View {
 
     @State private var currentMicroActionID: String?
     @State private var completedMicroActionIDs: Set<String> = []
+    private enum HomeExpandedPanel: Equatable {
+        case attribution
+        case microAction
+    }
+
     @State private var motionActivity: MotionActivityContextSnapshot = .unavailable
     @State private var auraFieldState = AuraFieldState()
     @State private var stageHeaderRevealed: Bool = false
     @State private var stageCardsRevealed: Bool = false
+    @State private var expandedPanel: HomeExpandedPanel? = nil
 
     @State private var isProcessingCheckIn: Bool = false
     @State private var isGeneratingMultiDay: Bool = false
@@ -106,7 +112,17 @@ struct TodayTimelineView: View {
                         AuraOrbStageView(
                             vibe: vibe,
                             fieldState: auraFieldState,
-                            contentVisible: stageHeaderRevealed
+                            contentVisible: stageHeaderRevealed,
+                            isExpanded: Binding(
+                                get: { expandedPanel == .attribution },
+                                set: { isOpen in
+                                    if isOpen {
+                                        expandedPanel = .attribution
+                                    } else if expandedPanel == .attribution {
+                                        expandedPanel = nil
+                                    }
+                                }
+                            )
                         )
 
                         Group {
@@ -135,7 +151,18 @@ struct TodayTimelineView: View {
 
                             NowFocusCardView(
                                 action: microAction,
+                                auraTint: AuraFieldPalette.daylightAccentColor(thermal: vibe.thermal),
                                 isDone: completedMicroActionIDs.contains(microAction.id),
+                                isExpanded: Binding(
+                                    get: { expandedPanel == .microAction },
+                                    set: { isOpen in
+                                        if isOpen {
+                                            expandedPanel = .microAction
+                                        } else if expandedPanel == .microAction {
+                                            expandedPanel = nil
+                                        }
+                                    }
+                                ),
                                 onMarkDone: {
                                     handleMicroActionDone(microAction, in: snapshot)
                                 },
@@ -157,12 +184,12 @@ struct TodayTimelineView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
-                    .padding(.bottom, 28)
+                    .padding(.bottom, 88)
                 }
-                .safeAreaInset(edge: .bottom) {
-                    bottomBalanceButtonBar
+                .overlay(alignment: .bottomTrailing) {
+                    floatingBalanceOrb
                         .opacity(stageCardsRevealed ? 1 : 0)
-                        .offset(y: stageCardsRevealed ? 0 : 12)
+                        .scaleEffect(stageCardsRevealed ? 1.0 : 0.88)
                 }
             } else {
                 ProgressView("正在唤醒今日气韵…")
@@ -462,17 +489,15 @@ struct TodayTimelineView: View {
             Button {
                 isShowingWeatherContext = true
             } label: {
-                Label(vibe.ambientHint, systemImage: weatherSymbol(for: snapshot.weatherCondition))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(AuraTheme.secondaryText)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background {
-                        Capsule()
-                            .fill(.ultraThinMaterial)
-                            .overlay(Capsule().fill(Color.white.opacity(0.45)))
-                            .shadow(color: Color.black.opacity(0.035), radius: 10, x: 0, y: 4)
-                    }
+                HStack(spacing: 5) {
+                    Image(systemName: weatherSymbol(for: snapshot.weatherCondition))
+                        .font(.system(size: 12, weight: .medium))
+                    Text(vibe.ambientHint)
+                        .font(.system(size: 12, weight: .regular))
+                }
+                .foregroundStyle(AuraTheme.primaryText.opacity(0.58))
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
@@ -482,81 +507,78 @@ struct TodayTimelineView: View {
                 HapticFeedback.impact(.light)
                 isShowingDayOverview = true
             } label: {
-                Label("饮食参考", systemImage: "list.bullet.below.rectangle")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(AuraTheme.primaryText)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background {
-                        Capsule()
-                            .fill(.ultraThinMaterial)
-                            .overlay(Capsule().fill(Color.white.opacity(0.45)))
-                            .shadow(color: Color.black.opacity(0.035), radius: 10, x: 0, y: 4)
-                    }
+                HStack(spacing: 4) {
+                    Image(systemName: "book.pages")
+                        .font(.system(size: 12, weight: .regular))
+                    Text("饮食参考")
+                        .font(.system(size: 12, weight: .regular))
+                }
+                .foregroundStyle(AuraTheme.primaryText.opacity(0.65))
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("查看全天饮食与起居参考")
         }
     }
 
-    private var bottomBalanceButtonBar: some View {
-        VStack(spacing: 8) {
+    private var floatingBalanceOrb: some View {
+        HStack(spacing: 10) {
             if isProcessingCheckIn, let streamingStatus {
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.mini)
                         .tint(AuraTheme.primaryText.opacity(0.75))
                     Text(streamingStatus)
-                        .font(.caption)
+                        .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(AuraTheme.primaryText)
                         .lineLimit(1)
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background {
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                        .overlay(Capsule().fill(Color.white.opacity(0.58)))
-                        .shadow(color: Color.black.opacity(0.04), radius: 10, x: 0, y: 4)
-                }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-
-            Button {
-                HapticFeedback.impact(.light)
-                isShowingQuickBalance = true
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "sparkle")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(AuraTheme.secondaryText.opacity(0.85))
-                    Text("想吃点啥，或记一下此刻状态…")
-                        .font(.system(size: 14, weight: .regular))
-                        .foregroundStyle(AuraTheme.secondaryText)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 28, height: 28)
-                        .background(AuraTheme.primaryText.opacity(0.84), in: Circle())
-                }
-                .padding(.leading, 16)
-                .padding(.trailing, 8)
                 .padding(.vertical, 9)
                 .background {
                     Capsule()
                         .fill(.ultraThinMaterial)
-                        .overlay(Capsule().fill(Color.white.opacity(0.56)))
-                        .shadow(color: Color.black.opacity(0.055), radius: 16, x: 0, y: 6)
+                        .overlay(Capsule().fill(Color.white.opacity(0.58)))
+                        .shadow(color: Color.black.opacity(0.05), radius: 12, x: 0, y: 4)
                 }
+                .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .trailing)))
             }
-            .buttonStyle(.plain)
+
+            Button {
+                HapticFeedback.impact(.light)
+                auraFieldState.registerTap()
+                isShowingQuickBalance = true
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(.ultraThinMaterial)
+                        .overlay(Circle().fill(Color.white.opacity(0.56)))
+                        .overlay(
+                            Circle()
+                                .stroke(
+                                    LinearGradient(
+                                        colors: [Color.white.opacity(0.75), Color.white.opacity(0.10)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 0.8
+                                )
+                        )
+                        .shadow(color: Color.black.opacity(0.07), radius: 16, x: 0, y: 6)
+
+                    Image(systemName: "sparkle")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(AuraTheme.primaryText.opacity(0.82))
+                }
+                .frame(width: 52, height: 52)
+            }
+            .buttonStyle(CloudOrbButtonStyle())
             .disabled(isProcessingCheckIn || isGeneratingMultiDay)
-            .padding(.horizontal, 16)
+            .accessibilityLabel("记一下此刻状态或想吃的东西")
         }
-        .padding(.top, 6)
-        .padding(.bottom, 12)
+        .padding(.trailing, 20)
+        .padding(.bottom, 16)
     }
 
     private func resolvedMicroAction(for vibe: AuraVibeSnapshot, snapshot: DailyContextSnapshot) -> MicroBalanceAction {
@@ -1326,6 +1348,14 @@ struct TodayTimelineView: View {
                 }
             }
         }
+    }
+}
+
+private struct CloudOrbButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.90 : 1.0)
+            .animation(.spring(response: 0.25, dampingFraction: 0.72), value: configuration.isPressed)
     }
 }
 

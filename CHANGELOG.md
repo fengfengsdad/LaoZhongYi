@@ -6,6 +6,12 @@
 
 ## [Unreleased] - develop
 
+### Changed (首页「此刻」极简减法、东方宣纸手札重构与右下角云晶球)
+- 精炼 [`AuraBalanceEngine.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/AuraBalanceEngine.swift) 全部气韵主文案至 11–13 字短诗句，并在 [`AuraOrbStageView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/AuraOrbStageView.swift) 锁定优雅单行排版，彻底消除最后两字孤立转行；移除「轻点气韵看原因」冗余提示行，改为内嵌句尾微箭头。
+- 重塑气韵归因与找平建议两张展开面板为透雾「东方宣纸手札」（`auraEditorialNote`）：去掉所有内部胶囊、彩色圆底徽章与实心黑按钮，改用杂志级三栏无框排印（仅偏离轴点缀气韵微光点）、单色细线水墨札记、笺末落款因果与低噪纯文字操作，并在 [`TodayTimelineView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/TodayTimelineView.swift) 实现两张手札互斥展开与两拍「先开空间、再原地晕开」无穿帮动效。
+- 将 [`NowFocusCardView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/NowFocusCardView.swift) 收起态升级为方案 A「无底色居中留白诗签」（`24pt` 淡墨横丝 + 浮空 `宜 · 建议句 ⌄`），彻底消除胶囊感。
+- 改版 [`TodayTimelineView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/TodayTimelineView.swift)：顶部天气与「饮食参考」去胶囊化改为浮空纯文字轻入口；底部全宽输入框收拢为右下角 `52×52pt` 通透云晶球按钮（`floatingBalanceOrb` + `CloudOrbButtonStyle`）；同步更新 [`docs/03-home-today.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/03-home-today.md)。
+
 ### Added & Changed (冷启动过渡、无边界云纸卡片与首页「此刻」极简重构)
 - 为 [`OnboardingFlowView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Onboarding/OnboardingFlowView.swift) 新增「静谧序幕屏」呼吸开场与两段式平滑入场编排（先柔和退场序幕文案，再于 `AuraFieldState.smoothFrameTransitions` + `AuraPhaseClock` 阻尼过渡下由下向上顺滑推入第 1 屏）；Onboarding 各步卡片贴齐底部并按屏幕比例自适应限高，超出高度时增加可见滚动条、柔和渐隐底边与「上滑查看更多」轻提示；进入首页前统一收隐全部 Onboarding 引导字样至纯呼吸气韵，再由 [`ContentView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/App/ContentView.swift)、[`AuraOrbStageView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/AuraOrbStageView.swift) 与 [`TodayTimelineView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/TodayTimelineView.swift) 在完成初始天气/步数同步后再按气韵状态语 → 「此刻适合」浮笺与底部输入条的节奏错落淡入（同步跳过 Onboarding 刚拉取过的新鲜天气重复请求）。
 - 升级共享卡片材质 `auraFrostedCard`（[`AuraOrbStageView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/AuraOrbStageView.swift)）：彻底删除四周硬边框，改用 `.ultraThinMaterial` + 极淡乳白柔光与微弱扩散阴影的「无边界云纸悬浮」质感（同步统一至 Onboarding 卡片与首页浮胶囊）。

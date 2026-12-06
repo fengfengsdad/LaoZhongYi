@@ -380,56 +380,56 @@ enum AuraBalanceEngine {
             tone = .recharging
             headline = "正在蓄能 · 宜温缓"
             if hour >= 22 || hour < 6 {
-                poeticStatusLine = "夜深转入蓄能，放下杂念好好歇一歇"
+                poeticStatusLine = "夜深转入蓄能，宜静心安歇"
             } else if motion.hasHighDailyLoad {
-                poeticStatusLine = "今天走得不少，光球正在温柔蓄能"
+                poeticStatusLine = "今日步履充盈，正在温柔蓄能"
             } else {
-                poeticStatusLine = "气力偏低正在蓄能，宜吃口热乎的慢慢回血"
+                poeticStatusLine = "气力正在蓄能，宜温缓歇息"
             }
             allowance = .gentleCare
         } else if clarity <= 0.44 && thermal >= 0.22 {
             tone = .warmAmber
             headline = "偏暖微滞 · 宜清顺"
             poeticStatusLine = hasRecentConsumeRipple
-                ? "刚有些温燥甜腻波动，做件清顺小事就能慢慢平回来"
-                : "外界偏闷且底温略高，气韵有些黏滞发沉"
+                ? "刚有些微燥波动，宜清顺调和"
+                : "外界偏闷底温略高，气韵微沉"
             allowance = .moderate
         } else if clarity <= 0.44 {
             tone = .coolHeavy
             headline = "气韵偏沉 · 宜疏通"
             if motion.isSedentaryDaytime(at: now) && (isLowPressure || isHighHumidity) {
-                poeticStatusLine = "气压偏低加上久坐，气韵有点往下沉"
+                poeticStatusLine = "气压偏低又久坐，气韵略沉"
             } else if isLowPressure || isHighHumidity {
-                poeticStatusLine = "空气湿闷气压低，气韵像起了一层薄雾"
+                poeticStatusLine = "空气湿闷，气韵似起一层薄雾"
             } else if motion.isSedentaryDaytime(at: now) {
-                poeticStatusLine = "坐太久没动弹，起身透口气就能轻快回来"
+                poeticStatusLine = "久坐略滞，起身透口气就轻快"
             } else {
-                poeticStatusLine = "此刻略有一点发沉，动一动或喝口热茶就顺了"
+                poeticStatusLine = "此刻略沉，起身动一动就顺了"
             }
             allowance = .moderate
         } else if thermal <= -0.32 {
             tone = .coolHeavy
             headline = "偏寒微敛 · 今日宜暖"
             poeticStatusLine = snapshot.weatherTempDelta24hC <= -4.5
-                ? "气温骤降玉色偏寒，热汤热茶护住暖意"
-                : "天色偏凉气韵微敛，宜喝口温热的把暖意找回来"
+                ? "气温骤降偏凉，热茶护住暖意"
+                : "天色偏凉，宜喝口温热护暖"
             allowance = .moderate
         } else if thermal >= 0.34 {
             tone = .warmAmber
             headline = "微暖偏燥 · 宜润清"
-            poeticStatusLine = "体表与环境偏暖散，选清爽温润口最舒服"
+            poeticStatusLine = "气韵微暖偏散，宜清润舒缓"
             allowance = .moderate
         } else if hour >= 21 || hour < 6 {
             tone = .sereneClear
             headline = "气韵安和 · 宜收神"
-            poeticStatusLine = "今日气韵安稳清和，夜里少刷屏安心入静"
+            poeticStatusLine = "气韵安稳清和，夜里安心入静"
             allowance = .greenLight
         } else {
             tone = .sereneClear
             headline = "气韵清透 · 饱满自在"
             poeticStatusLine = vitality >= 0.72
-                ? "气韵清透饱满，今天很有底气，自在生活就好"
-                : "气韵温润清透，状态稳稳的，正常吃喝无负担"
+                ? "气韵清透饱满，今天很有底气"
+                : "气韵温润清透，状态稳稳的"
             allowance = .greenLight
         }
 

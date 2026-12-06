@@ -6,8 +6,11 @@ struct AuraOrbStageView: View {
     let vibe: AuraVibeSnapshot
     let fieldState: AuraFieldState
     var contentVisible: Bool = true
+    @Binding var isExpanded: Bool
 
-    @State private var showAttribution: Bool = false
+    @State private var showAttributionSpace: Bool = false
+    @State private var showAttributionContent: Bool = false
+    @State private var attributionTask: Task<Void, Never>?
 
     private var auraTint: Color {
         AuraFieldPalette.daylightAccentColor(thermal: vibe.thermal)
@@ -34,66 +37,115 @@ struct AuraOrbStageView: View {
                 .accessibilityAddTraits(.isButton)
 
             VStack(spacing: 6) {
-                Text(vibe.poeticStatusLine)
-                    .font(.system(size: 19, weight: .medium, design: .serif))
-                    .foregroundStyle(AuraTheme.primaryText)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 18)
-                    .contentTransition(.opacity)
-
                 Button {
                     toggleAttribution()
                 } label: {
-                    HStack(spacing: 5) {
-                        if let activeEvent = vibe.activeEventLabel {
-                            Circle()
-                                .fill(auraTint)
-                                .frame(width: 5, height: 5)
-                            Text(activeEvent)
-                                .foregroundStyle(AuraTheme.secondaryText)
-                            Text("·")
-                                .foregroundStyle(AuraTheme.secondaryText.opacity(0.5))
-                        }
-                        Text(showAttribution ? "收起" : "轻点气韵看原因")
-                            .foregroundStyle(AuraTheme.secondaryText.opacity(0.82))
-                        Image(systemName: showAttribution ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(AuraTheme.secondaryText.opacity(0.65))
-                    }
-                    .font(.caption2.weight(.medium))
+                    (
+                        Text(vibe.poeticStatusLine)
+                            .font(.system(size: 19, weight: .medium, design: .serif))
+                            .foregroundStyle(AuraTheme.primaryText)
+                        + Text(" ")
+                        + Text(Image(systemName: showAttributionSpace ? "chevron.up" : "chevron.down"))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(AuraTheme.secondaryText.opacity(0.45))
+                    )
+                    .tracking(0.5)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.84)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 18)
+                    .contentTransition(.opacity)
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint("轻点展开或收起此刻气韵归因")
+
+                if let activeEvent = vibe.activeEventLabel {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(auraTint)
+                            .frame(width: 5, height: 5)
+                        Text(activeEvent)
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(AuraTheme.secondaryText.opacity(0.78))
+                    }
+                    .transition(.opacity)
+                }
             }
             .opacity(contentVisible ? 1 : 0)
             .offset(y: contentVisible ? 0 : 8)
 
-            if showAttribution {
+            if showAttributionSpace {
                 attributionPanel
-                    .padding(.top, 4)
-                    .opacity(contentVisible ? 1 : 0)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .padding(.top, 8)
+                    .opacity(contentVisible && showAttributionContent ? 1 : 0)
+                    .scaleEffect(showAttributionContent ? 1.0 : 0.97, anchor: .top)
+                    .transition(.identity)
             }
         }
-        .padding(.bottom, 6)
+        .padding(.bottom, 2)
+        .onChange(of: isExpanded) { _, newValue in
+            animateAttribution(to: newValue)
+        }
+        .onDisappear {
+            attributionTask?.cancel()
+        }
     }
 
     private func toggleAttribution() {
         HapticFeedback.impact(.light)
         fieldState.registerTap()
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
-            showAttribution.toggle()
+        isExpanded.toggle()
+    }
+
+    private func animateAttribution(to expanded: Bool) {
+        attributionTask?.cancel()
+        if expanded {
+            withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.38)) {
+                showAttributionSpace = true
+            }
+            attributionTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(130))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.34)) {
+                    showAttributionContent = true
+                }
+            }
+        } else {
+            withAnimation(.easeOut(duration: 0.18)) {
+                showAttributionContent = false
+            }
+            attributionTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(140))
+                guard !Task.isCancelled else { return }
+                withAnimation(.timingCurve(0.4, 0.0, 0.2, 1.0, duration: 0.32)) {
+                    showAttributionSpace = false
+                }
+            }
         }
     }
 
-    // MARK: - 此刻为何如此（只讲白话归因，不堆进度条与分数）
+    // MARK: - 东方云纸归因手札（去胶囊、去彩色圆标，全靠留白与字体层次）
 
     private var attributionPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                stateWordPill(dimension: "寒热", value: vibe.thermalStateWord, tint: auraTint)
-                stateWordPill(dimension: "通畅", value: vibe.clarityStateWord, tint: vibe.clarity <= 0.45 ? AuraTheme.inkSlate : AuraTheme.sageGreen)
-                stateWordPill(dimension: "气力", value: vibe.vitalityStateWord, tint: vibe.vitality <= 0.45 ? AuraTheme.inkSlate : AuraTheme.warmGinger)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 0) {
+                axisColumn(
+                    label: "寒热",
+                    value: vibe.thermalStateWord,
+                    isDeviated: abs(vibe.thermal) >= 0.28
+                )
+                verticalHairline
+                axisColumn(
+                    label: "通畅",
+                    value: vibe.clarityStateWord,
+                    isDeviated: vibe.clarity <= 0.48
+                )
+                verticalHairline
+                axisColumn(
+                    label: "气力",
+                    value: vibe.vitalityStateWord,
+                    isDeviated: vibe.vitality <= 0.48
+                )
             }
 
             Rectangle()
@@ -101,31 +153,30 @@ struct AuraOrbStageView: View {
                 .frame(height: 0.5)
 
             if vibe.causalFactors.isEmpty {
-                HStack(spacing: 8) {
-                    Image(systemName: "leaf")
-                        .font(.caption)
-                        .foregroundStyle(AuraTheme.sageGreen)
-                    Text("天气、节律与你的底色都处在舒服区间，此刻气韵平和稳妥。")
-                        .font(.caption)
-                        .foregroundStyle(AuraTheme.secondaryText)
-                }
+                Text("天时、节律与你的底色都处在舒服区间，此刻气韵平和稳妥。")
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(AuraTheme.secondaryText)
+                    .lineSpacing(3)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .multilineTextAlignment(.center)
             } else {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     ForEach(vibe.causalFactors) { factor in
                         HStack(alignment: .top, spacing: 10) {
                             Image(systemName: factor.icon)
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(tint(for: factor.dimension))
-                                .frame(width: 22, height: 22)
-                                .background(tint(for: factor.dimension).opacity(0.14), in: Circle())
+                                .font(.system(size: 12, weight: .light))
+                                .foregroundStyle(AuraTheme.primaryText.opacity(0.46))
+                                .frame(width: 16, alignment: .center)
+                                .padding(.top, 2)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(factor.title)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(AuraTheme.primaryText)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(AuraTheme.primaryText.opacity(0.88))
                                 Text(factor.impactNote)
-                                    .font(.caption2)
+                                    .font(.system(size: 12, weight: .regular))
                                     .foregroundStyle(AuraTheme.secondaryText)
+                                    .lineSpacing(2)
                             }
                             Spacer(minLength: 0)
                         }
@@ -133,38 +184,41 @@ struct AuraOrbStageView: View {
                 }
             }
         }
-        .padding(14)
-        .auraFrostedCard(cornerRadius: 20)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 18)
+        .auraEditorialNote(cornerRadius: 22)
     }
 
-    private func stateWordPill(dimension: String, value: String, tint: Color) -> some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(tint)
-                .frame(width: 6, height: 6)
-            Text(dimension)
-                .font(.caption2)
-                .foregroundStyle(AuraTheme.secondaryText)
-            Text(value)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(AuraTheme.primaryText)
+    private var verticalHairline: some View {
+        Rectangle()
+            .fill(AuraTheme.primaryText.opacity(0.08))
+            .frame(width: 0.5, height: 22)
+    }
+
+    private func axisColumn(label: String, value: String, isDeviated: Bool) -> some View {
+        VStack(spacing: 5) {
+            Text(label)
+                .font(.system(size: 11, weight: .regular))
+                .tracking(1.2)
+                .foregroundStyle(AuraTheme.secondaryText.opacity(0.75))
+
+            HStack(spacing: 5) {
+                if isDeviated {
+                    Circle()
+                        .fill(auraTint)
+                        .frame(width: 4.5, height: 4.5)
+                }
+                Text(value)
+                    .font(.system(size: 15, weight: .medium, design: .serif))
+                    .foregroundStyle(AuraTheme.primaryText)
+            }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 7)
-        .background(Color.white.opacity(0.55), in: Capsule())
-    }
-
-    private func tint(for dimension: AuraDimension) -> Color {
-        switch dimension {
-        case .thermal: return auraTint
-        case .clarity: return AuraTheme.inkSlate
-        case .vitality: return AuraTheme.sageGreen
-        }
     }
 }
 
 extension View {
-    /// 无边界「云纸悬浮」磨砂卡片：背景晴空云雾流过卡片后方时会被柔化，去掉硬边框改用柔光与微影浮于雾上。
+    /// 无边界「云纸悬浮」磨砂卡片：适用于建档卡片等需要较清晰衬底的场景。
     func auraFrostedCard(cornerRadius: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return self
@@ -175,6 +229,18 @@ extension View {
                     .shadow(color: Color.black.opacity(0.045), radius: 18, x: 0, y: 8)
             }
     }
+
+    /// 极轻透「宣纸手札」表面：用于首页点击展开后的手札，让背后的晴空雾色温柔透纸呼吸。
+    func auraEditorialNote(cornerRadius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return self
+            .background {
+                shape
+                    .fill(.ultraThinMaterial)
+                    .overlay(shape.fill(Color.white.opacity(0.36)))
+                    .shadow(color: Color.black.opacity(0.04), radius: 22, x: 0, y: 10)
+            }
+    }
 }
 
 // MARK: - Preview
@@ -182,6 +248,7 @@ extension View {
 private struct AuraOrbPreviewHarness: View {
     let vibe: AuraVibeSnapshot
     @State private var fieldState = AuraFieldState()
+    @State private var isExpanded = false
 
     var body: some View {
         ZStack {
@@ -196,7 +263,7 @@ private struct AuraOrbPreviewHarness: View {
 
             ScrollView {
                 VStack(spacing: 18) {
-                    AuraOrbStageView(vibe: vibe, fieldState: fieldState)
+                    AuraOrbStageView(vibe: vibe, fieldState: fieldState, isExpanded: $isExpanded)
                     ForEach(0..<3) { _ in
                         RoundedRectangle(cornerRadius: 22, style: .continuous)
                             .fill(.clear)

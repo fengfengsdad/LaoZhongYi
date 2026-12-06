@@ -5,6 +5,7 @@ import SwiftUI
 struct AuraOrbStageView: View {
     let vibe: AuraVibeSnapshot
     let fieldState: AuraFieldState
+    var contentVisible: Bool = true
 
     @State private var showAttribution: Bool = false
 
@@ -64,10 +65,13 @@ struct AuraOrbStageView: View {
                 }
                 .buttonStyle(.plain)
             }
+            .opacity(contentVisible ? 1 : 0)
+            .offset(y: contentVisible ? 0 : 8)
 
             if showAttribution {
                 attributionPanel
                     .padding(.top, 4)
+                    .opacity(contentVisible ? 1 : 0)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
@@ -92,8 +96,9 @@ struct AuraOrbStageView: View {
                 stateWordPill(dimension: "气力", value: vibe.vitalityStateWord, tint: vibe.vitality <= 0.45 ? AuraTheme.inkSlate : AuraTheme.warmGinger)
             }
 
-            Divider()
-                .overlay(AuraTheme.hairline)
+            Rectangle()
+                .fill(AuraTheme.primaryText.opacity(0.06))
+                .frame(height: 0.5)
 
             if vibe.causalFactors.isEmpty {
                 HStack(spacing: 8) {
@@ -146,7 +151,7 @@ struct AuraOrbStageView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 7)
-        .background(AuraTheme.subtleSurface.opacity(0.76), in: Capsule())
+        .background(Color.white.opacity(0.55), in: Capsule())
     }
 
     private func tint(for dimension: AuraDimension) -> Color {
@@ -159,16 +164,16 @@ struct AuraOrbStageView: View {
 }
 
 extension View {
-    /// 半透明磨砂卡片：背景晴空云雾流过卡片后方时会被柔化，保证文字清晰耐读。
+    /// 无边界「云纸悬浮」磨砂卡片：背景晴空云雾流过卡片后方时会被柔化，去掉硬边框改用柔光与微影浮于雾上。
     func auraFrostedCard(cornerRadius: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return self
             .background {
                 shape
                     .fill(.ultraThinMaterial)
-                    .overlay(shape.fill(AuraTheme.cardSurface.opacity(0.58)))
+                    .overlay(shape.fill(Color.white.opacity(0.50)))
+                    .shadow(color: Color.black.opacity(0.045), radius: 18, x: 0, y: 8)
             }
-            .overlay(shape.stroke(AuraTheme.hairline, lineWidth: 1))
     }
 }
 

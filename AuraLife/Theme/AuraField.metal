@@ -164,15 +164,11 @@ static float3 lightInkSmokeColor(float thermal, float heavy, float neutralStyle)
 // MARK: - Unified Organic Smoke (所有状态统一柔和无边界真烟)
 
 /// q: 以球心为原点、以球半径为单位的坐标；screen: 屏幕坐标（pt）。
-static float smokeField(float2 q, float2 screen, float2 size, float time,
+static float smokeField(float2 q, float2 screen, float2 size, float time, float driftY,
                         float clarity, float vitality, float settle) {
     float heavy = 1.0 - clarity;
 
-    // 统一双层域扭曲柔烟：清透轻快上飘，发沉缓慢下坠
-    float flowRate = mix(0.14, 0.34, clarity);
-    float riseDir = mix(-0.85, 1.0, clarity); // 负=下坠，正=上飘
-    float driftY = riseDir * flowRate * time;
-
+    // 统一双层域扭曲柔烟：driftY 由 CPU 连续积分传入，清沉切换时平滑减速反向
     float2 p = q * mix(0.76, 0.92, clarity) + float2(sin(time * 0.055) * 0.28, driftY);
 
     // 两次域扭曲产生自然卷曲的柔烟团，绝无尖锐折线
@@ -239,6 +235,7 @@ static float smokeField(float2 q, float2 screen, float2 size, float time,
 
 [[ stitchable ]] half4 auraField(float2 position, half4 color,
                                  float2 size, float time,
+                                 float driftY, float breathPhase,
                                  float thermal, float clarity, float vitality,
                                  float2 orbCenter, float orbRadius,
                                  float settle, float tapAge,
@@ -250,9 +247,8 @@ static float smokeField(float2 q, float2 screen, float2 size, float time,
     float3 inkCol = lightInkSmokeColor(thermal, heavy, neutralStyle);
     float brightness = mix(0.62, 1.12, vitality) * mix(1.0, 0.78, heavy);
 
-    // 呼吸：蓄能慢而浅，饱满深而有生命力
-    float period = 7.4 - vitality * 3.0;
-    float breath = sin(time * 6.2831853 / period);
+    // 呼吸：蓄能慢而浅，饱满深而有生命力（相位由 CPU 连续积分，切换不跳变）
+    float breath = sin(breathPhase);
     float R = orbRadius * (0.88 + 0.12 * vitality) * (1.0 + breath * (0.012 + 0.026 * vitality));
 
     // 重心：发沉微沉，清透轻浮
@@ -261,7 +257,7 @@ static float smokeField(float2 q, float2 screen, float2 size, float time,
     float2 q = (position - c) / max(R, 1.0);
     float r = length(q);
 
-    float dens = smokeField(q, position, size, time, clarity, vitality, settle);
+    float dens = smokeField(q, position, size, time, driftY, clarity, vitality, settle);
 
     // ── 背景天幕 + 气韵柔烟（深色天幕发光叠加 vs 浅白宣纸水墨着色）──
     float3 darkBg = skyAtmosphere(position, size, c, thermal, clarity, vitality, settle, neutralStyle);
@@ -308,10 +304,10 @@ static float smokeField(float2 q, float2 screen, float2 size, float time,
         float2 qr = q * (1.0 - lensBend * refractStrength);
         float2 screenR = c + qr * R;
 
-        float densC = smokeField(qr, screenR, size, time, clarity, vitality, settle);
+        float densC = smokeField(qr, screenR, size, time, driftY, clarity, vitality, settle);
         float dispAmt = 0.032 * clarity * sq(rr);
-        float densWarm = smokeField(qr * (1.0 - dispAmt), screenR, size, time, clarity, vitality, settle);
-        float densCool = smokeField(qr * (1.0 + dispAmt), screenR, size, time, clarity, vitality, settle);
+        float densWarm = smokeField(qr * (1.0 - dispAmt), screenR, size, time, driftY, clarity, vitality, settle);
+        float densCool = smokeField(qr * (1.0 + dispAmt), screenR, size, time, driftY, clarity, vitality, settle);
 
         // 深底折射
         float3 darkSeenBg = skyAtmosphere(screenR, size, c, thermal, clarity, vitality, settle, neutralStyle);
@@ -440,6 +436,7 @@ static float3 mistShadowTint(float thermal, float heavy) {
 
 [[ stitchable ]] half4 auraDiffusedMist(float2 position, half4 color,
                                         float2 size, float time,
+                                        float driftY, float breathPhase,
                                         float thermal, float clarity, float vitality,
                                         float2 orbCenter, float orbRadius,
                                         float settle, float tapAge,
@@ -447,9 +444,8 @@ static float3 mistShadowTint(float thermal, float heavy) {
     float heavy = 1.0 - clarity;
     float2 uv = position / max(size, float2(1.0));
 
-    // 呼吸：蓄能慢而轻，饱满深而舒展
-    float period = 7.8 - vitality * 3.2;
-    float breath = sin(time * 6.2831853 / period);
+    // 呼吸：蓄能慢而轻，饱满深而舒展（相位由 CPU 连续积分，切换不跳变）
+    float breath = sin(breathPhase);
     float R = orbRadius * (0.88 + 0.24 * vitality) * (1.0 + breath * (0.022 + 0.048 * vitality));
 
     // 重心：清透轻盈上浮，发沉明显往下沉落（视觉上立刻感到“沉下来了”）
@@ -463,10 +459,7 @@ static float3 mistShadowTint(float thermal, float heavy) {
     // ── 1. 晴空昼光 / 江南烟雨薄阴背景 ──
     float3 sky = daylightSky(uv, thermal, clarity, vitality);
 
-    // ── 2. 双层域扭曲自然柔雾场（零几何边界）──
-    float flowSpeed = mix(0.08, 0.28, clarity); // 发沉明显变慢变黏
-    float riseDir = mix(-0.85, 1.0, clarity);   // 清透轻快上飘，发沉缓慢下沉
-    float driftY = riseDir * flowSpeed * time;
+    // ── 2. 双层域扭曲自然柔雾场（零几何边界，driftY 由 CPU 连续积分传入）──
     float driftX = sin(time * 0.08) * 0.22;
 
     float2 p = q * float2(0.58, 0.74) + float2(driftX, driftY);

@@ -26,6 +26,8 @@ struct TodayTimelineView: View {
     @State private var completedMicroActionIDs: Set<String> = []
     @State private var motionActivity: MotionActivityContextSnapshot = .unavailable
     @State private var auraFieldState = AuraFieldState()
+    @State private var stageHeaderRevealed: Bool = false
+    @State private var stageCardsRevealed: Bool = false
 
     @State private var isProcessingCheckIn: Bool = false
     @State private var isGeneratingMultiDay: Bool = false
@@ -98,50 +100,60 @@ struct TodayTimelineView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         minimalTopHeader(snapshot: snapshot, vibe: vibe)
+                            .opacity(stageHeaderRevealed ? 1 : 0)
+                            .offset(y: stageHeaderRevealed ? 0 : 6)
 
-                        AuraOrbStageView(vibe: vibe, fieldState: auraFieldState)
+                        AuraOrbStageView(
+                            vibe: vibe,
+                            fieldState: auraFieldState,
+                            contentVisible: stageHeaderRevealed
+                        )
 
-                        if let notice = morningShiftNotice {
-                            morningShiftBanner(notice)
-                        }
+                        Group {
+                            if let notice = morningShiftNotice {
+                                morningShiftBanner(notice)
+                            }
 
-                        if isPhaseFollowUpEnabled,
-                           let currentPhase = snapshot.regimenPhase ?? activeRegimenPhase,
-                           currentPhase.shouldSuggestFollowUp(on: snapshot.date) {
-                            PhaseFollowUpBannerCard(
-                                phase: currentPhase,
-                                referenceDate: snapshot.date,
-                                onStartFollowUp: {
-                                    isShowingPhaseFollowUp = true
-                                },
-                                onDismissToday: {
-                                    withAnimation(.easeInOut(duration: 0.2)) {
-                                        currentPhase.lastFollowUpDate = .now
-                                        try? modelContext.save()
+                            if isPhaseFollowUpEnabled,
+                               let currentPhase = snapshot.regimenPhase ?? activeRegimenPhase,
+                               currentPhase.shouldSuggestFollowUp(on: snapshot.date) {
+                                PhaseFollowUpBannerCard(
+                                    phase: currentPhase,
+                                    referenceDate: snapshot.date,
+                                    onStartFollowUp: {
+                                        isShowingPhaseFollowUp = true
+                                    },
+                                    onDismissToday: {
+                                        withAnimation(.easeInOut(duration: 0.2)) {
+                                            currentPhase.lastFollowUpDate = .now
+                                            try? modelContext.save()
+                                        }
+                                        showToast("今日先按当前节奏继续")
                                     }
-                                    showToast("今日先按当前节奏继续")
+                                )
+                            }
+
+                            NowFocusCardView(
+                                action: microAction,
+                                isDone: completedMicroActionIDs.contains(microAction.id),
+                                onMarkDone: {
+                                    handleMicroActionDone(microAction, in: snapshot)
+                                },
+                                onSwap: {
+                                    let next = AuraBalanceEngine.pickMicroBalanceAction(
+                                        for: vibe,
+                                        profile: activeProfile,
+                                        snapshot: snapshot,
+                                        excludingID: microAction.id
+                                    )
+                                    withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                                        currentMicroActionID = next.id
+                                    }
                                 }
                             )
                         }
-
-                        NowFocusCardView(
-                            action: microAction,
-                            isDone: completedMicroActionIDs.contains(microAction.id),
-                            onMarkDone: {
-                                handleMicroActionDone(microAction, in: snapshot)
-                            },
-                            onSwap: {
-                                let next = AuraBalanceEngine.pickMicroBalanceAction(
-                                    for: vibe,
-                                    profile: activeProfile,
-                                    snapshot: snapshot,
-                                    excludingID: microAction.id
-                                )
-                                withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                                    currentMicroActionID = next.id
-                                }
-                            }
-                        )
+                        .opacity(stageCardsRevealed ? 1 : 0)
+                        .offset(y: stageCardsRevealed ? 0 : 12)
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
@@ -149,6 +161,8 @@ struct TodayTimelineView: View {
                 }
                 .safeAreaInset(edge: .bottom) {
                     bottomBalanceButtonBar
+                        .opacity(stageCardsRevealed ? 1 : 0)
+                        .offset(y: stageCardsRevealed ? 0 : 12)
                 }
             } else {
                 ProgressView("正在唤醒今日气韵…")
@@ -169,7 +183,32 @@ struct TodayTimelineView: View {
         .task {
             let shouldFetchWeather = !hasSyncedInitialEnvironment
             hasSyncedInitialEnvironment = true
-            await performDailyRolloverAndSync(fetchWeather: shouldFetchWeather)
+            let startedAt = ContinuousClock.now
+
+            let syncTask = Task { @MainActor in
+                await performDailyRolloverAndSync(fetchWeather: shouldFetchWeather)
+            }
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await syncTask.value }
+                group.addTask { try? await Task.sleep(for: .milliseconds(1000)) }
+                await group.next()
+                group.cancelAll()
+            }
+
+            let elapsed = startedAt.duration(to: .now)
+            let minBreathingBeat = Duration.milliseconds(320)
+            if elapsed < minBreathingBeat {
+                try? await Task.sleep(for: minBreathingBeat - elapsed)
+            }
+
+            guard !stageHeaderRevealed else { return }
+            withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.65)) {
+                stageHeaderRevealed = true
+            }
+            try? await Task.sleep(for: .milliseconds(180))
+            withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.65)) {
+                stageCardsRevealed = true
+            }
         }
         .onChange(of: scenePhase) { _, newPhase in
             guard newPhase == .active else { return }
@@ -426,10 +465,14 @@ struct TodayTimelineView: View {
                 Label(vibe.ambientHint, systemImage: weatherSymbol(for: snapshot.weatherCondition))
                     .font(.caption.weight(.medium))
                     .foregroundStyle(AuraTheme.secondaryText)
-                    .padding(.horizontal, 11)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(AuraTheme.hairline, lineWidth: 1))
+                    .background {
+                        Capsule()
+                            .fill(.ultraThinMaterial)
+                            .overlay(Capsule().fill(Color.white.opacity(0.45)))
+                            .shadow(color: Color.black.opacity(0.035), radius: 10, x: 0, y: 4)
+                    }
             }
             .buttonStyle(.plain)
 
@@ -442,10 +485,14 @@ struct TodayTimelineView: View {
                 Label("饮食参考", systemImage: "list.bullet.below.rectangle")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(AuraTheme.primaryText)
-                    .padding(.horizontal, 11)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(AuraTheme.hairline, lineWidth: 1))
+                    .background {
+                        Capsule()
+                            .fill(.ultraThinMaterial)
+                            .overlay(Capsule().fill(Color.white.opacity(0.45)))
+                            .shadow(color: Color.black.opacity(0.035), radius: 10, x: 0, y: 4)
+                    }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("查看全天饮食与起居参考")
@@ -458,7 +505,7 @@ struct TodayTimelineView: View {
                 HStack(spacing: 8) {
                     ProgressView()
                         .controlSize(.mini)
-                        .tint(AuraTheme.sageGreen)
+                        .tint(AuraTheme.primaryText.opacity(0.75))
                     Text(streamingStatus)
                         .font(.caption)
                         .foregroundStyle(AuraTheme.primaryText)
@@ -466,8 +513,12 @@ struct TodayTimelineView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(AuraTheme.cardSurface, in: Capsule())
-                .overlay(Capsule().stroke(AuraTheme.sageGreen.opacity(0.35), lineWidth: 1))
+                .background {
+                    Capsule()
+                        .fill(.ultraThinMaterial)
+                        .overlay(Capsule().fill(Color.white.opacity(0.58)))
+                        .shadow(color: Color.black.opacity(0.04), radius: 10, x: 0, y: 4)
+                }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
@@ -475,35 +526,37 @@ struct TodayTimelineView: View {
                 HapticFeedback.impact(.light)
                 isShowingQuickBalance = true
             } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "sparkles")
-                        .font(.subheadline.weight(.semibold))
-                    Text("和气韵聊聊 · 想吃点啥 / 记个状态")
-                        .font(.subheadline.weight(.semibold))
+                HStack(spacing: 10) {
+                    Image(systemName: "sparkle")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(AuraTheme.secondaryText.opacity(0.85))
+                    Text("想吃点啥，或记一下此刻状态…")
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundStyle(AuraTheme.secondaryText)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(AuraTheme.primaryText.opacity(0.84), in: Circle())
                 }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 14)
-                .background(AuraTheme.sageGreen, in: Capsule())
-                .shadow(color: AuraTheme.sageGreen.opacity(0.24), radius: 10, x: 0, y: 4)
+                .padding(.leading, 16)
+                .padding(.trailing, 8)
+                .padding(.vertical, 9)
+                .background {
+                    Capsule()
+                        .fill(.ultraThinMaterial)
+                        .overlay(Capsule().fill(Color.white.opacity(0.56)))
+                        .shadow(color: Color.black.opacity(0.055), radius: 16, x: 0, y: 6)
+                }
             }
+            .buttonStyle(.plain)
             .disabled(isProcessingCheckIn || isGeneratingMultiDay)
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 16)
         }
         .padding(.top, 6)
         .padding(.bottom, 12)
-        .background(
-            LinearGradient(
-                colors: [
-                    AuraFieldPalette.daylightBackground.opacity(0),
-                    AuraFieldPalette.daylightBackground.opacity(0.88),
-                    AuraFieldPalette.daylightBackground
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea(edges: .bottom)
-        )
     }
 
     private func resolvedMicroAction(for vibe: AuraVibeSnapshot, snapshot: DailyContextSnapshot) -> MicroBalanceAction {
@@ -573,11 +626,19 @@ struct TodayTimelineView: View {
             completedMicroActionIDs.removeAll()
         }
 
-        if fetchWeather {
-            _ = await refreshWeatherContext()
-        }
+        let needsFreshWeather = fetchWeather && (
+            rollover.todaySnapshot.weatherSource == "默认" ||
+            abs(rollover.todaySnapshot.date.timeIntervalSinceNow) >= 60
+        )
 
-        motionActivity = await MotionActivityContextService.shared.refreshActivitySnapshot()
+        if needsFreshWeather {
+            async let weatherTask: String? = refreshWeatherContext()
+            async let motionTask = MotionActivityContextService.shared.refreshActivitySnapshot()
+            _ = await weatherTask
+            motionActivity = await motionTask
+        } else {
+            motionActivity = await MotionActivityContextService.shared.refreshActivitySnapshot()
+        }
 
         if rollover.wasCreatedForNewDay {
             if let shiftNotice = RegimenCoordinator.evaluateMorningWeatherShift(

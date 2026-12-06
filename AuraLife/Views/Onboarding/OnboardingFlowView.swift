@@ -1,1707 +1,816 @@
-import PhotosUI
 import SwiftData
 import SwiftUI
-import UIKit
 
+/// 极简 3 屏首次进入体验（规范见 docs/02-onboarding.md）：
+/// 第 1 屏唤醒气韵底色（实时共振背后晴空漫散气韵）→ 第 2 屏避坑边界 → 第 3 屏开启自动感知并直达首页。
 struct OnboardingFlowView: View {
     @Environment(\.modelContext) private var modelContext
 
     let onCompleted: () -> Void
 
-    private enum Step: Int, CaseIterable {
-        case basics = 0
-        case diagnosis = 1
-        case permissions = 2
-        case assessment = 3
+    // MARK: - Steps & Step-1 Choices
 
-        var title: String {
+    private enum Step: Int, CaseIterable {
+        case welcome = 0
+        case auraBaseline = 1
+        case boundaries = 2
+        case sensing = 3
+
+        static let progressSteps: [Step] = [.auraBaseline, .boundaries, .sensing]
+
+        var progressIndex: Int? {
             switch self {
-            case .basics: return "基础体征与偏好"
-            case .diagnosis: return "四诊合参辨体质"
-            case .permissions: return "环境与顺时感知"
-            case .assessment: return "初诊医嘱总结"
+            case .welcome: return nil
+            case .auraBaseline: return 0
+            case .boundaries: return 1
+            case .sensing: return 2
+            }
+        }
+
+        var heading: String {
+            switch self {
+            case .welcome: return ""
+            case .auraBaseline: return "先唤醒你的气韵底色"
+            case .boundaries: return "守住你的饮食与安全边界"
+            case .sensing: return "让它自动感应天时与节律"
+            }
+        }
+
+        var caption: String {
+            switch self {
+            case .welcome: return ""
+            case .auraBaseline: return "选三下日常体感，背后的天色会当场跟着变。"
+            case .boundaries: return "没有的情况可直接跳过，只为之后给建议不踩坑。"
+            case .sensing: return "不用打卡也不需要手表，一切都会自然流动。"
             }
         }
     }
 
-    private enum DiagnosisMode: String, CaseIterable, Identifiable {
-        case adaptiveInquiry = "4+2 自适应问诊"
-        case importReport = "导入体质报告"
+    private enum ThermalChoice: String, CaseIterable, Identifiable {
+        case cool = "容易手脚凉"
+        case neutral = "不太挑温度"
+        case warm = "容易燥热爱喝冰"
 
         var id: String { rawValue }
-    }
 
-    private struct BaseInquiryQuestion: Identifiable {
-        let id: String
-        let question: String
-        let allowsMultiple: Bool
-        let exclusiveOption: String?
-        let options: [String]
-    }
-
-    private let baseQuestions: [BaseInquiryQuestion] = [
-        BaseInquiryQuestion(
-            id: "cold_heat_sweat",
-            question: "1. 平时整体更偏怕冷还是怕热？",
-            allowsMultiple: false,
-            exclusiveOption: nil,
-            options: [
-                "整体偏怕冷（手脚凉或吹风易不适）",
-                "整体偏怕热（手心烦热或易出汗）",
-                "上面易上火，下面却怕冷",
-                "寒热适中 / 不太明显"
-            ]
-        ),
-        BaseInquiryQuestion(
-            id: "stool_urine",
-            question: "2. 日常二便有哪些常见情况？",
-            allowsMultiple: true,
-            exclusiveOption: "成形规律（均无）",
-            options: [
-                "大便黏腻挂壁",
-                "大便不成形",
-                "偏稀水样",
-                "吃凉易腹泻",
-                "大便干结难解",
-                "小便偏黄",
-                "成形规律（均无）"
-            ]
-        ),
-        BaseInquiryQuestion(
-            id: "mouth_drink",
-            question: "3. 晨起口腔与饮水有哪些偏好？",
-            allowsMultiple: true,
-            exclusiveOption: "清爽正常（均无）",
-            options: [
-                "晨起口淡粘腻",
-                "喜喝温热饮",
-                "口干口苦",
-                "偏爱凉水",
-                "口干咽燥不解渴",
-                "清爽正常（均无）"
-            ]
-        ),
-        BaseInquiryQuestion(
-            id: "energy_postmeal",
-            question: "4. 餐后或午后常有哪些感受？",
-            allowsMultiple: true,
-            exclusiveOption: "精力平稳（均无）",
-            options: [
-                "午后头重犯困",
-                "饭后容易胀气",
-                "易倦气短懒言",
-                "烦躁易怒或胸闷",
-                "精力平稳（均无）"
-            ]
-        )
-    ]
-
-    private struct MicroSymptomCategory: Identifiable {
-        let id: String
-        let title: String
-        let symptoms: [String]
-    }
-
-    private let microSymptomCategories: [MicroSymptomCategory] = [
-        MicroSymptomCategory(
-            id: "throat_head",
-            title: "咽喉与口面",
-            symptoms: ["晨起咽喉有痰", "晨起口干口苦", "刷牙偶有干呕", "晨起眼睑浮肿"]
-        ),
-        MicroSymptomCategory(
-            id: "limbs_sweat",
-            title: "手足与出汗",
-            symptoms: ["脚容易出汗", "手心烦热出汗", "手脚冰凉湿冷", "夜间睡眠盗汗"]
-        ),
-        MicroSymptomCategory(
-            id: "belly_digestion",
-            title: "胸腹与消化",
-            symptoms: ["饭后容易腹胀", "受凉易腹痛便溏", "容易嗳气打嗝", "胃脘偶有隐痛"]
-        ),
-        MicroSymptomCategory(
-            id: "energy_sleep",
-            title: "睡眠与精力",
-            symptoms: ["吹空调颈肩发紧", "午后头重困倦", "多梦易醒难深睡", "早起身体沉重"]
-        )
-    ]
-
-    private let dietaryPresets = [
-        "忌生冷冰饮", "忌寒凉海鲜", "少油腻甜食", "少辛辣刺激", "偏爱温热汤羹",
-        "乳糖不耐/忌牛奶", "不吃牛羊肉", "忌香菜/葱蒜", "清淡素食倾向", "控糖低升糖"
-    ]
-    private let fitnessPresets = [
-        "室外游泳40min", "居家轻抗阻", "八段锦导引", "讨厌传统跑步有氧",
-        "餐后散步", "有健身房器械", "羽毛球/球类", "久坐办公护腰", "膝盖不适避跑跳"
-    ]
-    private let diningOptions = ["居家做饭", "外卖", "食堂"]
-
-    @State private var currentStep: Step = .basics
-
-    // Step 1
-    @State private var gender: String = "未设置"
-    @State private var ageRange: String = "未设置"
-    @State private var healthSafetyFlags: [String] = []
-    @State private var heightCM: Double = 172.0
-    @State private var weightKG: Double = 72.0
-    @State private var targetWeightKG: Double = 65.0
-    @State private var diningEnvironment: String = "居家做饭"
-    @State private var selectedDietPrefs: [String] = ["忌生冷冰饮", "偏爱温热汤羹"]
-    @State private var selectedFitnessPrefs: [String] = ["居家轻抗阻", "讨厌传统跑步有氧"]
-    @State private var newDietTag: String = ""
-    @State private var newFitnessTag: String = ""
-    @State private var constraintNote: String = ""
-
-    // Step 2
-    @State private var diagnosisMode: DiagnosisMode = .adaptiveInquiry
-    @State private var baseAnswers: [String: [String]] = [:]
-    @State private var selectedCustomSymptoms: [String] = []
-    @State private var newCustomSymptom: String = ""
-    @State private var followUpResponse: AIOnboardingFollowUpResponse?
-    @State private var followUpAnswers: [String: String] = [:]
-    @State private var isCheckingFollowUp: Bool = false
-    @State private var reportText: String = ""
-    @State private var selectedReportItem: PhotosPickerItem?
-    @State private var isRecognizingReport: Bool = false
-    @State private var tongueImage: UIImage?
-    @State private var tongueQuality: TonguePhotoQuality?
-    @State private var faceImage: UIImage?
-    @State private var faceQuality: TonguePhotoQuality?
-    @State private var activeCaptureMode: DiagnosticCaptureMode = .tongue
-    @State private var isShowingTongueCapture: Bool = false
-
-    // Step 3
-    @State private var city: String = "深圳"
-    @State private var weatherTempC: Double = 24.0
-    @State private var weatherCondition: String = "晴"
-    @State private var weatherHumidity: Double = 68.0
-    @State private var weatherWindKmh: Double = 9.0
-    @State private var weatherSource: String = "默认初始"
-    @State private var isFetchingWeather: Bool = false
-    @State private var weatherStatusMessage: String?
-    @State private var notificationEnabled: Bool = false
-    @State private var notificationStatusMessage: String?
-    @State private var isShowingAISettings: Bool = false
-    @State private var isAILiveConfigured: Bool = AIConfiguration.load().hasValidKey
-
-    // Step 4
-    @State private var isGeneratingAssessment: Bool = false
-    @State private var streamingStatus: String?
-    @State private var assessmentResult: (response: AIOnboardingConstitutionResponse, source: AIServiceSource)?
-    @State private var assessmentError: String?
-
-    private var allBaseAnswered: Bool {
-        baseQuestions.allSatisfy { !(baseAnswers[$0.id]?.isEmpty ?? true) }
-    }
-
-    private var allFollowUpAnswered: Bool {
-        guard let followUpResponse, followUpResponse.needFollowUp else { return true }
-        return followUpResponse.questions.allSatisfy { followUpAnswers[$0.id] != nil }
-    }
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                stepProgressHeader
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        switch currentStep {
-                        case .basics:
-                            stepBasicsContent
-                        case .diagnosis:
-                            stepDiagnosisContent
-                        case .permissions:
-                            stepPermissionsContent
-                        case .assessment:
-                            stepAssessmentContent
-                        }
-                    }
-                    .padding(16)
-                    .padding(.bottom, 24)
-                }
-            }
-            .background(AuraTheme.canvasBackground.ignoresSafeArea())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if currentStep != .basics {
-                        Button("上一步") {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                currentStep = Step(rawValue: currentStep.rawValue - 1) ?? .basics
-                            }
-                        }
-                        .foregroundStyle(AuraTheme.secondaryText)
-                        .disabled(isCheckingFollowUp || isGeneratingAssessment)
-                    }
-                }
-
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("示例体验") {
-                        enterWithDemoProfile()
-                    }
-                    .font(.subheadline)
-                    .foregroundStyle(AuraTheme.secondaryText)
-                    .disabled(isGeneratingAssessment)
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                bottomActionBar
-            }
-            .sheet(isPresented: $isShowingTongueCapture) {
-                TongueCaptureSheet(mode: activeCaptureMode) { image, quality in
-                    switch activeCaptureMode {
-                    case .tongue:
-                        tongueImage = image
-                        tongueQuality = quality
-                    case .face:
-                        faceImage = image
-                        faceQuality = quality
-                    }
-                }
-            }
-            .sheet(isPresented: $isShowingAISettings) {
-                AISettingsSheet {
-                    isAILiveConfigured = AIConfiguration.load().hasValidKey
-                }
-            }
-            .onChange(of: selectedReportItem) { _, newItem in
-                guard let newItem else { return }
-                Task {
-                    await recognizeReportPhoto(newItem)
-                }
+        var previewThermal: Double {
+            switch self {
+            case .cool: return -0.68
+            case .neutral: return 0.0
+            case .warm: return 0.68
             }
         }
     }
 
-    // MARK: - Header
+    private enum ClarityChoice: String, CaseIterable, Identifiable {
+        case clear = "整体挺轻快"
+        case heavy = "午后或阴雨容易发沉"
 
-    private var stepProgressHeader: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("AuraLife · 顺时建档")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AuraTheme.sageGreen)
+        var id: String { rawValue }
 
-                Spacer()
+        var previewClarity: Double {
+            switch self {
+            case .clear: return 0.88
+            case .heavy: return 0.22
+            }
+        }
+    }
 
-                Text("第 \(currentStep.rawValue + 1)/\(Step.allCases.count) 步 · \(currentStep.title)")
-                    .font(.caption)
+    private enum VitalityChoice: String, CaseIterable, Identifiable {
+        case full = "挺够用的"
+        case recharging = "有点乏，想攒攒劲"
+
+        var id: String { rawValue }
+
+        var previewVitality: Double {
+            switch self {
+            case .full: return 0.86
+            case .recharging: return 0.34
+            }
+        }
+    }
+
+    private struct DiningOption: Identifiable {
+        let title: String
+        let storedValue: String
+        let icon: String
+        var id: String { storedValue }
+    }
+
+    private static let dietAvoidPresets = ["忌海鲜", "忌奶制品", "忌辣", "素食", "不吃牛羊"]
+    private static let diningOptions: [DiningOption] = [
+        DiningOption(title: "点外卖", storedValue: "外卖", icon: "bag.fill"),
+        DiningOption(title: "公司食堂", storedValue: "食堂", icon: "fork.knife"),
+        DiningOption(title: "自己做饭", storedValue: "居家做饭", icon: "flame.fill")
+    ]
+
+    // MARK: - State
+
+    @State private var currentStep: Step = .welcome
+    @State private var fieldState = AuraFieldState(smoothFrameTransitions: true)
+    @State private var welcomeVisible: Bool = true
+    @State private var stepsRevealed: Bool = false
+    @State private var hasScrolledOverflowCard: Bool = false
+    @State private var isTransitioningToHome: Bool = false
+
+    // Step 1: 气韵底色
+    @State private var thermalChoice: ThermalChoice = .neutral
+    @State private var clarityChoice: ClarityChoice = .clear
+    @State private var vitalityChoice: VitalityChoice = .full
+
+    // Step 2: 避坑边界
+    @State private var selectedSafetyFlags: [String] = []
+    @State private var selectedDietAvoids: [String] = []
+    @State private var diningEnvironment: String = "外卖"
+
+    // Step 3: 自动感知
+    @State private var isFetchingWeather: Bool = false
+    @State private var weatherGranted: Bool = false
+    @State private var weatherStatusText: String = "自动感应冷暖、湿度、露点与气压"
+
+    @State private var city: String = "深圳"
+    @State private var weatherTempC: Double = 23.0
+    @State private var weatherApparentTempC: Double = 23.0
+    @State private var weatherCondition: String = "晴"
+    @State private var weatherHumidity: Double = 60.0
+    @State private var weatherDewPointC: Double = 15.0
+    @State private var weatherPressureHpa: Double = 1014.0
+    @State private var weatherTempDelta24hC: Double = 0.0
+    @State private var weatherWindKmh: Double = 8.0
+    @State private var weatherSource: String = "默认"
+
+    @State private var isFetchingMotion: Bool = false
+    @State private var motionGranted: Bool = false
+    @State private var motionStatusText: String = "用 iPhone 步数感知久坐与消耗，无需手表"
+
+    private var liveAuraLine: String {
+        if clarityChoice == .heavy && thermalChoice == .cool {
+            return "微凉伴一点发沉，适合先暖一暖、慢慢蓄能"
+        }
+        if clarityChoice == .heavy {
+            return "云雾略沉，正适合借点轻动或温水把气韵疏开"
+        }
+        if thermalChoice == .cool {
+            return "暮山微凉底色，平时多备口温热的会更舒服"
+        }
+        if thermalChoice == .warm {
+            return "晚霞微暖底色，少一点燥辣冰饮就能稳住清润"
+        }
+        if vitalityChoice == .recharging {
+            return "气力正在温柔蓄能，不急着硬撑"
+        }
+        return "气韵清透饱满，按你顺手的节奏生活就好"
+    }
+
+    // MARK: - Body
+
+    var body: some View {
+        ZStack {
+            AuraFieldPalette.daylightBackground.ignoresSafeArea()
+
+            AuraDiffusedMistView(
+                thermal: thermalChoice.previewThermal,
+                clarity: clarityChoice.previewClarity,
+                vitality: vitalityChoice.previewVitality,
+                state: fieldState
+            )
+            .ignoresSafeArea()
+
+            if currentStep == .welcome {
+                welcomeOverlay
+            } else {
+                GeometryReader { screenGeo in
+                    let maxCardHeight = max(360, screenGeo.size.height * 0.56)
+                    let showStepsChrome = stepsRevealed && !isTransitioningToHome
+
+                    VStack(spacing: 0) {
+                        topProgressBar
+                            .padding(.horizontal, 20)
+                            .padding(.top, 12)
+                            .opacity(showStepsChrome ? 1 : 0)
+                            .offset(y: showStepsChrome ? 0 : -8)
+
+                        auraPreviewStage(showCaption: showStepsChrome)
+
+                        VStack(spacing: 0) {
+                            ViewThatFits(in: .vertical) {
+                                stepCardView
+                                ZStack(alignment: .bottom) {
+                                    ScrollView(.vertical, showsIndicators: true) {
+                                        stepCardView
+                                    }
+                                    .scrollIndicators(.visible)
+                                    .simultaneousGesture(
+                                        DragGesture().onChanged { value in
+                                            if value.translation.height < -8, !hasScrolledOverflowCard {
+                                                withAnimation(.easeOut(duration: 0.25)) {
+                                                    hasScrolledOverflowCard = true
+                                                }
+                                            }
+                                        }
+                                    )
+
+                                    if !hasScrolledOverflowCard {
+                                        ZStack(alignment: .bottom) {
+                                            LinearGradient(
+                                                colors: [
+                                                    Color.white.opacity(0),
+                                                    Color.white.opacity(0.68)
+                                                ],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                            .frame(height: 44)
+
+                                            HStack(spacing: 4) {
+                                                Image(systemName: "chevron.compact.down")
+                                                    .font(.system(size: 12, weight: .semibold))
+                                                Text("上滑查看更多")
+                                                    .font(.system(size: 11, weight: .medium))
+                                            }
+                                            .foregroundStyle(AuraTheme.secondaryText)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 4)
+                                            .background(Color.white.opacity(0.76), in: Capsule())
+                                            .padding(.bottom, 8)
+                                        }
+                                        .allowsHitTesting(false)
+                                        .transition(.opacity)
+                                    }
+                                }
+                                .frame(maxHeight: maxCardHeight)
+                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 10)
+
+                            bottomActionBar
+                        }
+                        .opacity(showStepsChrome ? 1 : 0)
+                        .offset(y: showStepsChrome ? 0 : 26)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .onChange(of: currentStep) { _, _ in
+            hasScrolledOverflowCard = false
+        }
+        .environment(\.colorScheme, .light)
+    }
+
+    private var stepCardView: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(currentStep.heading)
+                    .font(.system(size: 20, weight: .semibold, design: .serif))
+                    .foregroundStyle(AuraTheme.primaryText)
+                Text(currentStep.caption)
+                    .font(.system(size: 13, weight: .regular))
                     .foregroundStyle(AuraTheme.secondaryText)
+            }
+
+            switch currentStep {
+            case .welcome:
+                EmptyView()
+            case .auraBaseline:
+                stepAuraBaseline
+            case .boundaries:
+                stepBoundaries
+            case .sensing:
+                stepSensing
+            }
+        }
+        .padding(18)
+        .auraFrostedCard(cornerRadius: 24)
+        .animation(.easeInOut(duration: 0.26), value: currentStep)
+    }
+
+    // MARK: - Welcome Opening
+
+    private var welcomeOverlay: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 24)
+
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: 270)
+                .contentShape(Rectangle())
+                .background(
+                    GeometryReader { proxy in
+                        let frame = proxy.frame(in: .global)
+                        Color.clear
+                            .onAppear {
+                                fieldState.updateAuraAnchor(
+                                    center: CGPoint(x: frame.midX, y: frame.midY),
+                                    radius: 96
+                                )
+                            }
+                            .onChange(of: frame) { _, newFrame in
+                                fieldState.updateAuraAnchor(
+                                    center: CGPoint(x: newFrame.midX, y: newFrame.midY),
+                                    radius: 96
+                                )
+                            }
+                    }
+                )
+                .onTapGesture {
+                    HapticFeedback.impact(.light)
+                    fieldState.registerTap()
+                }
+
+            Spacer(minLength: 16)
+
+            VStack(spacing: 12) {
+                Text("AURALIFE")
+                    .font(.system(size: 11, weight: .medium))
+                    .tracking(3.2)
+                    .foregroundStyle(AuraTheme.secondaryText.opacity(0.85))
+
+                Text("照见此刻的身体平衡")
+                    .font(.system(size: 26, weight: .semibold, design: .serif))
+                    .foregroundStyle(AuraTheme.primaryText)
+
+                Text("不打卡，不焦虑，随天时与日常轻声调和")
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(AuraTheme.secondaryText)
+            }
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 28)
+            .opacity(welcomeVisible ? 1 : 0)
+            .offset(y: welcomeVisible ? 0 : -14)
+
+            Spacer(minLength: 28)
+
+            Button {
+                enterOnboardingFromWelcome()
+            } label: {
+                Text("开始感受")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 15)
+                    .background(AuraTheme.primaryText.opacity(0.88), in: Capsule())
+            }
+            .padding(.horizontal, 28)
+            .padding(.bottom, 34)
+            .opacity(welcomeVisible ? 1 : 0)
+            .offset(y: welcomeVisible ? 0 : -14)
+        }
+    }
+
+    private func enterOnboardingFromWelcome() {
+        guard welcomeVisible else { return }
+        HapticFeedback.impact(.light)
+        fieldState.registerTap()
+        withAnimation(.easeOut(duration: 0.28)) {
+            welcomeVisible = false
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(220))
+            stepsRevealed = false
+            currentStep = .auraBaseline
+            try? await Task.sleep(for: .milliseconds(40))
+            withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.62)) {
+                stepsRevealed = true
+            }
+        }
+    }
+
+    // MARK: - Top Bar & Live Aura Stage
+
+    private var topProgressBar: some View {
+        let currentIndex = currentStep.progressIndex ?? 0
+        return HStack(spacing: 12) {
+            if currentStep != .auraBaseline {
+                Button {
+                    HapticFeedback.impact(.light)
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                        currentStep = Step(rawValue: currentStep.rawValue - 1) ?? .auraBaseline
+                    }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(AuraTheme.primaryText)
+                        .frame(width: 32, height: 32)
+                        .background {
+                            Circle()
+                                .fill(.ultraThinMaterial)
+                                .overlay(Circle().fill(Color.white.opacity(0.45)))
+                                .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 3)
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("返回上一步")
+            } else {
+                Spacer().frame(width: 32, height: 32)
             }
 
             HStack(spacing: 6) {
-                ForEach(Step.allCases, id: \.rawValue) { step in
+                ForEach(Step.progressSteps, id: \.rawValue) { step in
+                    let idx = step.progressIndex ?? 0
                     Capsule()
-                        .fill(step.rawValue <= currentStep.rawValue ? AuraTheme.sageGreen : AuraTheme.hairline)
-                        .frame(height: 4)
+                        .fill(idx <= currentIndex ? AuraTheme.primaryText.opacity(0.68) : AuraTheme.primaryText.opacity(0.14))
+                        .frame(height: 3)
+                        .animation(.easeInOut(duration: 0.25), value: currentStep)
                 }
             }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 10)
-        .background(AuraTheme.canvasBackground)
-    }
 
-    // MARK: - Step 1: Basics
-
-    private var stepBasicsContent: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("先认识你的身体与生活习惯")
-                    .font(.system(.title2, design: .serif, weight: .semibold))
-                    .foregroundStyle(AuraTheme.primaryText)
-
-                Text("不需要背卡路里公式，只需 30 秒告诉我们你的体征与忌口。")
-                    .font(.subheadline)
-                    .foregroundStyle(AuraTheme.secondaryText)
-            }
-
-            VStack(alignment: .leading, spacing: 12) {
-                Text("基础体征与目标")
-                    .font(.headline)
-                    .foregroundStyle(AuraTheme.primaryText)
-
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("性别")
-                            .font(.caption2)
-                            .foregroundStyle(AuraTheme.secondaryText)
-                        Picker("性别", selection: $gender) {
-                            ForEach(UserConstitutionProfile.genderOptions, id: \.self) { option in
-                                Text(option).tag(option)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                    }
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("年龄段")
-                            .font(.caption2)
-                            .foregroundStyle(AuraTheme.secondaryText)
-                        Menu {
-                            ForEach(UserConstitutionProfile.ageRangeOptions, id: \.self) { option in
-                                Button(option) {
-                                    ageRange = option
-                                }
-                            }
-                        } label: {
-                            HStack {
-                                Text(ageRange)
-                                    .font(.subheadline)
-                                    .foregroundStyle(AuraTheme.primaryText)
-                                Spacer()
-                                Image(systemName: "chevron.up.chevron.down")
-                                    .font(.caption2)
-                                    .foregroundStyle(AuraTheme.secondaryText)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-                    }
-                }
-
-                HStack(spacing: 10) {
-                    metricInput(title: "身高 (cm)", value: $heightCM)
-                    metricInput(title: "体重 (kg)", value: $weightKG)
-                    metricInput(title: "目标 (kg)", value: $targetWeightKG)
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("日常就餐场景")
-                        .font(.caption)
-                        .foregroundStyle(AuraTheme.secondaryText)
-                    Picker("就餐场景", selection: $diningEnvironment) {
-                        ForEach(diningOptions, id: \.self) { option in
-                            Text(option).tag(option)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
-            }
-            .padding(16)
-            .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
-
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Label("临床安全闸门（选填，用于禁忌把关）", systemImage: "cross.case.fill")
-                        .font(.headline)
-                        .foregroundStyle(AuraTheme.primaryText)
-                    Spacer()
-                    if !healthSafetyFlags.isEmpty {
-                        Text("\(healthSafetyFlags.count) 项守护中")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(AuraTheme.warmGinger)
-                    }
-                }
-
-                Text("如处于孕哺期、生理期或有控糖/痛风/胃反流等情况，勾选后系统会主动避开薏米、浓肉汤、高升糖粥或剧烈冷水运动。")
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.secondaryText)
-
-                SelectableChipsWrap(
-                    presets: UserConstitutionProfile.safetyFlagPresets,
-                    selected: $healthSafetyFlags,
-                    tint: AuraTheme.warmGinger
-                )
-            }
-            .padding(16)
-            .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
-
-            VStack(alignment: .leading, spacing: 12) {
-                Text("饮食忌口与运动习惯（可多选或自定义）")
-                    .font(.headline)
-                    .foregroundStyle(AuraTheme.primaryText)
-
-                Text("饮食忌口 / 偏好")
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.secondaryText)
-
-                SelectableChipsWrap(
-                    presets: dietaryPresets,
-                    selected: $selectedDietPrefs,
-                    tint: AuraTheme.sageGreen
-                )
-
-                HStack(spacing: 8) {
-                    TextField("自定义忌口或过敏原（如：对花生过敏）", text: $newDietTag)
-                        .font(.subheadline)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .submitLabel(.done)
-                        .onSubmit { addCustomDietTag() }
-
-                    Button("添加") {
-                        addCustomDietTag()
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(AuraTheme.sageGreen)
-                    .disabled(newDietTag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-
-                Divider()
-
-                Text("运动偏好与身体限制")
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.secondaryText)
-
-                SelectableChipsWrap(
-                    presets: fitnessPresets,
-                    selected: $selectedFitnessPrefs,
-                    tint: AuraTheme.warmGinger
-                )
-
-                HStack(spacing: 8) {
-                    TextField("自定义运动习惯或旧伤（如：腰间盘突出）", text: $newFitnessTag)
-                        .font(.subheadline)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .submitLabel(.done)
-                        .onSubmit { addCustomFitnessTag() }
-
-                    Button("添加") {
-                        addCustomFitnessTag()
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(AuraTheme.warmGinger)
-                    .disabled(newFitnessTag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-
-                Divider()
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("补充说明（可选）")
-                        .font(.caption)
-                        .foregroundStyle(AuraTheme.secondaryText)
-                    TextField("例如：家里只有一对 5kg 哑铃，或正在备孕/服药等", text: $constraintNote, axis: .vertical)
-                        .font(.subheadline)
-                        .lineLimit(1...3)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-            }
-            .padding(16)
-            .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
-        }
-    }
-
-    private func metricInput(title: String, value: Binding<Double>) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption2)
+            Text("\(currentIndex + 1)/\(Step.progressSteps.count)")
+                .font(.system(size: 12, weight: .medium).monospacedDigit())
                 .foregroundStyle(AuraTheme.secondaryText)
-            TextField("0", value: value, format: .number.precision(.fractionLength(0...1)))
-                .keyboardType(.decimalPad)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(AuraTheme.primaryText)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    // MARK: - Step 2: 4+2 Adaptive Inquiry & Tongue Capture
-
-    private var stepDiagnosisContent: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("中医四诊合参建档")
-                    .font(.system(.title2, design: .serif, weight: .semibold))
-                    .foregroundStyle(AuraTheme.primaryText)
-
-                Text("无现成报告时，通过「十问歌 4+2 自适应问诊」与自然光舌象联合判别，准确率更高。")
-                    .font(.subheadline)
-                    .foregroundStyle(AuraTheme.secondaryText)
-            }
-
-            Picker("采集方式", selection: $diagnosisMode) {
-                ForEach(DiagnosisMode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            if diagnosisMode == .adaptiveInquiry {
-                VStack(spacing: 12) {
-                    ForEach(baseQuestions) { item in
-                        baseInquiryQuestionCard(item)
-                    }
-                }
-
-                microSymptomSupplementCard
-
-                if let followUpResponse, followUpResponse.needFollowUp {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "stethoscope")
-                                .foregroundStyle(AuraTheme.warmGinger)
-                            Text("第 2 层精准排疑追问")
-                                .font(.headline)
-                                .foregroundStyle(AuraTheme.primaryText)
-                        }
-
-                        Text(followUpResponse.reasoningHint)
-                            .font(.caption)
-                            .foregroundStyle(AuraTheme.secondaryText)
-
-                        ForEach(followUpResponse.questions) { q in
-                            inquiryQuestionCard(
-                                question: q.question,
-                                options: q.options,
-                                selection: Binding(
-                                    get: { followUpAnswers[q.id] },
-                                    set: { followUpAnswers[q.id] = $0 }
-                                )
-                            )
-                        }
-                    }
-                    .padding(14)
-                    .background(AuraTheme.warmGinger.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(AuraTheme.warmGinger.opacity(0.32), lineWidth: 1)
-                    )
-                }
-            } else {
-                reportImportCard
-                microSymptomSupplementCard
-            }
-
-            tongueCaptureCard
-            faceCaptureCard
+                .frame(width: 32, alignment: .trailing)
         }
     }
 
-    private func baseInquiryQuestionCard(_ item: BaseInquiryQuestion) -> some View {
-        let selectedItems = baseAnswers[item.id] ?? []
-
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center) {
-                Text(item.question)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AuraTheme.primaryText)
-
-                Spacer()
-
-                Text(item.allowsMultiple ? "可多选" : "单选")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(item.allowsMultiple ? AuraTheme.sageGreen : AuraTheme.inkSlate)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(
-                        (item.allowsMultiple ? AuraTheme.sageGreen : AuraTheme.inkSlate).opacity(0.12),
-                        in: Capsule()
-                    )
-            }
-
-            if item.allowsMultiple {
-                FlowLayout(spacing: 8, lineSpacing: 8) {
-                    ForEach(item.options, id: \.self) { option in
-                        let isSelected = selectedItems.contains(option)
-                        Button {
-                            toggleBaseMultiOption(option, for: item)
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                    .font(.caption)
-                                Text(option)
-                                    .font(.caption.weight(.medium))
-                            }
-                            .foregroundStyle(isSelected ? .white : AuraTheme.primaryText)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 8)
-                            .background(
-                                isSelected ? AuraTheme.sageGreen : AuraTheme.subtleSurface.opacity(0.85),
-                                in: Capsule()
-                            )
-                        }
-                        .buttonStyle(.plain)
+    private func auraPreviewStage(showCaption: Bool) -> some View {
+        VStack(spacing: 0) {
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minHeight: 175)
+                .contentShape(Rectangle())
+                .background(
+                    GeometryReader { proxy in
+                        let frame = proxy.frame(in: .global)
+                        Color.clear
+                            .onAppear { syncPreviewStageAnchor(frame) }
+                            .onChange(of: frame) { _, newFrame in syncPreviewStageAnchor(newFrame) }
+                            .onChange(of: isTransitioningToHome) { _, _ in syncPreviewStageAnchor(frame) }
                     }
+                )
+                .onTapGesture {
+                    HapticFeedback.impact(.light)
+                    fieldState.registerTap()
                 }
-            } else {
-                VStack(spacing: 7) {
-                    ForEach(item.options, id: \.self) { option in
-                        let isSelected = selectedItems.contains(option)
-                        Button {
-                            HapticFeedback.impact(.light)
-                            withAnimation(.easeInOut(duration: 0.16)) {
-                                baseAnswers[item.id] = [option]
-                                followUpResponse = nil
-                                followUpAnswers.removeAll()
-                            }
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(isSelected ? AuraTheme.sageGreen : AuraTheme.secondaryText.opacity(0.5))
-                                Text(option)
-                                    .font(.subheadline)
-                                    .foregroundStyle(AuraTheme.primaryText)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
-                            .background(
-                                isSelected ? AuraTheme.sageGreen.opacity(0.12) : AuraTheme.subtleSurface.opacity(0.8),
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(isSelected ? AuraTheme.sageGreen.opacity(0.55) : Color.clear, lineWidth: 1)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-        .padding(14)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
-    }
 
-    private func toggleBaseMultiOption(_ option: String, for item: BaseInquiryQuestion) {
-        HapticFeedback.impact(.light)
-        withAnimation(.easeInOut(duration: 0.16)) {
-            var current = baseAnswers[item.id] ?? []
-            if let exclusive = item.exclusiveOption {
-                if option == exclusive {
-                    current = current.contains(exclusive) ? [] : [exclusive]
-                } else {
-                    current.removeAll { $0 == exclusive }
-                    if current.contains(option) {
-                        current.removeAll { $0 == option }
-                    } else {
-                        current.append(option)
-                    }
-                }
-            } else {
-                if current.contains(option) {
-                    current.removeAll { $0 == option }
-                } else {
-                    current.append(option)
-                }
-            }
-            baseAnswers[item.id] = current
-            followUpResponse = nil
-            followUpAnswers.removeAll()
+            Text(liveAuraLine)
+                .font(.system(size: 15, weight: .medium, design: .serif))
+                .foregroundStyle(AuraTheme.primaryText.opacity(0.84))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 14)
+                .opacity(showCaption ? 1 : 0)
+                .offset(y: showCaption ? 0 : 8)
+                .contentTransition(.opacity)
+                .animation(.easeInOut(duration: 0.35), value: liveAuraLine)
         }
     }
 
-    private func inquiryQuestionCard(
+    private func syncPreviewStageAnchor(_ frame: CGRect) {
+        guard frame.width > 0, frame.height > 0 else { return }
+        if isTransitioningToHome {
+            fieldState.updateAuraAnchor(
+                center: CGPoint(x: frame.midX, y: frame.minY + 185),
+                radius: 96
+            )
+        } else {
+            let radius = min(96, max(78, frame.height * 0.36))
+            fieldState.updateAuraAnchor(
+                center: CGPoint(x: frame.midX, y: frame.midY),
+                radius: radius
+            )
+        }
+    }
+
+    // MARK: - Step 1: 唤醒气韵底色
+
+    private var stepAuraBaseline: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            singleChoiceGroup(
+                question: "平时怕冷还是怕热？",
+                options: ThermalChoice.allCases,
+                selection: $thermalChoice
+            )
+
+            singleChoiceGroup(
+                question: "身体常觉得轻快还是发沉？",
+                options: ClarityChoice.allCases,
+                selection: $clarityChoice
+            )
+
+            singleChoiceGroup(
+                question: "这阵子精力底气怎么样？",
+                options: VitalityChoice.allCases,
+                selection: $vitalityChoice
+            )
+        }
+    }
+
+    private func singleChoiceGroup<Option: Identifiable & RawRepresentable>(
         question: String,
-        options: [String],
-        selection: Binding<String?>
-    ) -> some View {
+        options: [Option],
+        selection: Binding<Option>
+    ) -> some View where Option.RawValue == String, Option: Equatable {
         VStack(alignment: .leading, spacing: 10) {
-            Text(question)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AuraTheme.primaryText)
+            sectionTitle(question)
 
-            VStack(spacing: 7) {
-                ForEach(options, id: \.self) { option in
+            FlowLayout(spacing: 8, lineSpacing: 8) {
+                ForEach(options) { option in
                     let isSelected = selection.wrappedValue == option
-                    Button {
+                    onboardingChip(title: option.rawValue, isSelected: isSelected) {
                         HapticFeedback.impact(.light)
-                        withAnimation(.easeInOut(duration: 0.16)) {
+                        withAnimation(.easeInOut(duration: 0.2)) {
                             selection.wrappedValue = option
                         }
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(isSelected ? AuraTheme.sageGreen : AuraTheme.secondaryText.opacity(0.5))
-                            Text(option)
-                                .font(.subheadline)
-                                .foregroundStyle(AuraTheme.primaryText)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        .background(
-                            isSelected ? AuraTheme.sageGreen.opacity(0.12) : AuraTheme.subtleSurface.opacity(0.8),
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(isSelected ? AuraTheme.sageGreen.opacity(0.55) : Color.clear, lineWidth: 1)
-                        )
+                        fieldState.registerTap()
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
-        .padding(14)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
     }
 
-    private var microSymptomSupplementCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Label("细微体感与身体兼症补充（选填）", systemImage: "sparkle.magnifyingglass")
-                    .font(.headline)
-                    .foregroundStyle(AuraTheme.primaryText)
+    // MARK: - Step 2: 避坑边界
 
-                Spacer()
+    private var stepBoundaries: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            multiChipGroup(
+                title: "当下特别留意",
+                optionalNote: "选填",
+                presets: UserConstitutionProfile.safetyFlagPresets,
+                selected: $selectedSafetyFlags
+            )
 
-                if !selectedCustomSymptoms.isEmpty {
-                    Text("已纳入 \(selectedCustomSymptoms.count) 项")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(AuraTheme.sageGreen)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(AuraTheme.sageGreen.opacity(0.14), in: Capsule())
-                }
-            }
-
-            Text("中医讲「见微知著」。若有晨起有痰、脚心出汗、吹风易受凉等具体细节，点选或输入后系统将做脏腑归类，并在第 2 层排疑追问与定制茶饮中重点关照。")
-                .font(.caption)
-                .foregroundStyle(AuraTheme.secondaryText)
+            multiChipGroup(
+                title: "绝对不吃（忌口）",
+                optionalNote: "选填",
+                presets: Self.dietAvoidPresets,
+                selected: $selectedDietAvoids
+            )
 
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(microSymptomCategories) { category in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(category.title)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(AuraTheme.secondaryText.opacity(0.85))
+                sectionTitle("平时吃饭多靠哪样？")
 
-                        FlowLayout(spacing: 8, lineSpacing: 8) {
-                            ForEach(category.symptoms, id: \.self) { symptom in
-                                let isSelected = selectedCustomSymptoms.contains(symptom)
-                                Button {
-                                    toggleCustomSymptom(symptom)
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: isSelected ? "checkmark.circle.fill" : "plus.circle")
-                                            .font(.caption2)
-                                        Text(symptom)
-                                            .font(.caption.weight(.medium))
-                                    }
-                                    .foregroundStyle(isSelected ? .white : AuraTheme.primaryText)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 7)
-                                    .background(
-                                        isSelected ? AuraTheme.sageGreen : AuraTheme.subtleSurface,
-                                        in: Capsule()
-                                    )
-                                }
-                                .buttonStyle(.plain)
+                HStack(spacing: 8) {
+                    ForEach(Self.diningOptions) { option in
+                        let isSelected = diningEnvironment == option.storedValue
+                        onboardingChip(
+                            title: option.title,
+                            icon: option.icon,
+                            isSelected: isSelected,
+                            fillWidth: true
+                        ) {
+                            HapticFeedback.impact(.light)
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                diningEnvironment = option.storedValue
                             }
                         }
                     }
                 }
             }
+        }
+    }
 
-            HStack(spacing: 8) {
-                TextField("自定义添加（如：冬天脚汗发凉、后背怕风）", text: $newCustomSymptom)
-                    .font(.subheadline)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .submitLabel(.done)
-                    .onSubmit { addCustomSymptom() }
+    private func multiChipGroup(
+        title: String,
+        optionalNote: String? = nil,
+        presets: [String],
+        selected: Binding<[String]>
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle(title, optionalNote: optionalNote)
 
-                Button("添加") {
-                    addCustomSymptom()
-                }
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(AuraTheme.sageGreen)
-                .disabled(newCustomSymptom.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-
-            if !selectedCustomSymptoms.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("已选兼症线索（点击可移除）：")
-                        .font(.caption2)
-                        .foregroundStyle(AuraTheme.secondaryText)
-
-                    FlowLayout(spacing: 6, lineSpacing: 6) {
-                        ForEach(selectedCustomSymptoms, id: \.self) { symptom in
-                            Button {
-                                removeCustomSymptom(symptom)
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Text(symptom)
-                                        .font(.caption2.weight(.medium))
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 9, weight: .bold))
-                                }
-                                .foregroundStyle(AuraTheme.warmGinger)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(AuraTheme.warmGinger.opacity(0.13), in: Capsule())
+            FlowLayout(spacing: 8, lineSpacing: 8) {
+                ForEach(presets, id: \.self) { item in
+                    let isSelected = selected.wrappedValue.contains(item)
+                    onboardingChip(title: item, isSelected: isSelected) {
+                        HapticFeedback.impact(.light)
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            if isSelected {
+                                selected.wrappedValue.removeAll { $0 == item }
+                            } else {
+                                selected.wrappedValue.append(item)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                 }
-                .padding(.top, 2)
             }
         }
-        .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
     }
 
-    private func toggleCustomSymptom(_ symptom: String) {
-        HapticFeedback.impact(.light)
-        withAnimation(.easeInOut(duration: 0.16)) {
-            if let index = selectedCustomSymptoms.firstIndex(of: symptom) {
-                selectedCustomSymptoms.remove(at: index)
-            } else {
-                selectedCustomSymptoms.append(symptom)
+    private func sectionTitle(_ title: String, optionalNote: String? = nil) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(AuraTheme.primaryText.opacity(0.90))
+            if let optionalNote {
+                Text(optionalNote)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(AuraTheme.secondaryText)
             }
-            followUpResponse = nil
-            followUpAnswers.removeAll()
         }
     }
 
-    private func addCustomSymptom() {
-        let trimmed = newCustomSymptom.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        HapticFeedback.impact(.light)
-        withAnimation(.easeInOut(duration: 0.16)) {
-            if !selectedCustomSymptoms.contains(trimmed) {
-                selectedCustomSymptoms.append(trimmed)
+    private func onboardingChip(
+        title: String,
+        icon: String? = nil,
+        isSelected: Bool,
+        fillWidth: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.system(size: 12, weight: .medium))
+                }
+                Text(title)
+                    .font(.system(size: 14, weight: isSelected ? .medium : .regular))
+                    .lineLimit(1)
             }
-            newCustomSymptom = ""
-            followUpResponse = nil
-            followUpAnswers.removeAll()
+            .foregroundStyle(isSelected ? .white : AuraTheme.primaryText.opacity(0.88))
+            .padding(.horizontal, fillWidth ? 10 : 14)
+            .padding(.vertical, 9)
+            .frame(maxWidth: fillWidth ? .infinity : nil)
+            .background(
+                isSelected ? AuraTheme.primaryText.opacity(0.86) : Color.white.opacity(0.64),
+                in: Capsule()
+            )
+            .shadow(color: Color.black.opacity(isSelected ? 0 : 0.03), radius: 5, x: 0, y: 2)
         }
+        .buttonStyle(.plain)
     }
 
-    private func removeCustomSymptom(_ symptom: String) {
-        HapticFeedback.impact(.light)
-        withAnimation(.easeInOut(duration: 0.16)) {
-            selectedCustomSymptoms.removeAll { $0 == symptom }
-            followUpResponse = nil
-            followUpAnswers.removeAll()
-        }
-    }
+    // MARK: - Step 3: 自动感知授权
 
-    private var reportImportCard: some View {
+    private var stepSensing: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("粘贴或截图识别第三方报告", systemImage: "doc.text.viewfinder")
-                    .font(.headline)
-                    .foregroundStyle(AuraTheme.primaryText)
-                Spacer()
-                let recognizing = isRecognizingReport
-                PhotosPicker(selection: $selectedReportItem, matching: .images) {
-                    Label(recognizing ? "识别中…" : "截图识别", systemImage: "photo")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AuraTheme.sageGreen)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(AuraTheme.sageGreen.opacity(0.14), in: Capsule())
-                }
-                .disabled(recognizing)
+            sensingRow(
+                icon: "cloud.sun.fill",
+                title: "天气定位感知",
+                detail: weatherStatusText,
+                isDone: weatherGranted,
+                isLoading: isFetchingWeather,
+                buttonTitle: weatherGranted ? "已开启" : "开启天气"
+            ) {
+                Task { await requestWeatherInOnboarding() }
             }
 
-            TextEditor(text: $reportText)
-                .font(.subheadline)
-                .frame(minHeight: 100)
-                .padding(8)
-                .scrollContentBackground(.hidden)
-                .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(alignment: .topLeading) {
-                    if reportText.isEmpty {
-                        Text("粘贴中医体质问卷或体检摘要（如：痰湿质78分，轻微气虚，肠胃敏感）")
-                            .font(.caption)
-                            .foregroundStyle(AuraTheme.secondaryText.opacity(0.65))
-                            .padding(14)
-                            .allowsHitTesting(false)
-                    }
-                }
-        }
-        .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
-    }
-
-    private var tongueCaptureCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("望诊加分项：自然光舌象", systemImage: "mouth")
-                    .font(.headline)
-                    .foregroundStyle(AuraTheme.primaryText)
-
-                Spacer()
-
-                Text(tongueImage == nil ? "可选 · +14%置信度" : "已采集")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(tongueImage == nil ? AuraTheme.warmGinger : AuraTheme.sageGreen)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background((tongueImage == nil ? AuraTheme.warmGinger : AuraTheme.sageGreen).opacity(0.14), in: Capsule())
-            }
-
-            if let tongueImage {
-                HStack(spacing: 12) {
-                    Image(uiImage: tongueImage)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 58, height: 58)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(tongueQuality?.statusText ?? "舌象照片已就绪")
-                            .font(.caption)
-                            .foregroundStyle(AuraTheme.primaryText)
-                            .lineLimit(2)
-
-                        HStack(spacing: 10) {
-                            Button("重拍 / 更换") {
-                                activeCaptureMode = .tongue
-                                isShowingTongueCapture = true
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(AuraTheme.sageGreen)
-
-                            Button("移除") {
-                                self.tongueImage = nil
-                                self.tongueQuality = nil
-                            }
-                            .font(.caption)
-                            .foregroundStyle(AuraTheme.secondaryText)
-                        }
-                    }
-                }
-            } else {
-                Text("系统将引导你在自然白光下拍摄无美颜舌象，减少暖光导致的寒热误判。")
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.secondaryText)
-
-                Button {
-                    activeCaptureMode = .tongue
-                    isShowingTongueCapture = true
-                } label: {
-                    Label("拍摄 / 上传标准化舌象", systemImage: "camera.viewfinder")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AuraTheme.sageGreen)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(AuraTheme.sageGreen.opacity(0.13), in: Capsule())
-                }
+            sensingRow(
+                icon: "figure.walk",
+                title: "本机活动感知",
+                detail: motionStatusText,
+                isDone: motionGranted,
+                isLoading: isFetchingMotion,
+                buttonTitle: motionGranted ? "已开启" : "开启步数"
+            ) {
+                Task { await requestMotionInOnboarding() }
             }
         }
-        .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
     }
 
-    private var faceCaptureCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("望诊加分项：自然光素颜面色", systemImage: "face.smiling")
-                    .font(.headline)
-                    .foregroundStyle(AuraTheme.primaryText)
+    private func sensingRow(
+        icon: String,
+        title: String,
+        detail: String,
+        isDone: Bool,
+        isLoading: Bool,
+        buttonTitle: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(isDone ? AuraTheme.sageGreen : AuraTheme.primaryText.opacity(0.78))
+                .frame(width: 36, height: 36)
+                .background(
+                    isDone ? AuraTheme.sageGreen.opacity(0.14) : AuraTheme.primaryText.opacity(0.06),
+                    in: Circle()
+                )
 
-                Spacer()
-
-                Text(faceImage == nil ? "可选 · +8%置信度" : "已采集")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(faceImage == nil ? AuraTheme.warmGinger : AuraTheme.sageGreen)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background((faceImage == nil ? AuraTheme.warmGinger : AuraTheme.sageGreen).opacity(0.14), in: Capsule())
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(AuraTheme.primaryText.opacity(0.90))
+                Text(detail)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(AuraTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            if let faceImage {
-                HStack(spacing: 12) {
-                    Image(uiImage: faceImage)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 58, height: 58)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            Spacer(minLength: 4)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(faceQuality?.statusText ?? "面色照片已就绪")
-                            .font(.caption)
-                            .foregroundStyle(AuraTheme.primaryText)
-                            .lineLimit(2)
-
-                        HStack(spacing: 10) {
-                            Button("重拍 / 更换") {
-                                activeCaptureMode = .face
-                                isShowingTongueCapture = true
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(AuraTheme.sageGreen)
-
-                            Button("移除") {
-                                self.faceImage = nil
-                                self.faceQuality = nil
-                            }
-                            .font(.caption)
-                            .foregroundStyle(AuraTheme.secondaryText)
+            Button(action: action) {
+                Group {
+                    if isLoading {
+                        ProgressView().controlSize(.mini)
+                    } else if isDone {
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text(buttonTitle)
+                                .font(.system(size: 13, weight: .medium))
                         }
+                    } else {
+                        Text(buttonTitle)
+                            .font(.system(size: 13, weight: .medium))
                     }
                 }
-            } else {
-                Text("素颜自然白光下辅助观察面色光泽、浮肿或两颧潮红倾向（如带妆可跳过）。")
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.secondaryText)
-
-                Button {
-                    activeCaptureMode = .face
-                    isShowingTongueCapture = true
-                } label: {
-                    Label("拍摄 / 上传自然光素颜面色", systemImage: "person.crop.circle")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AuraTheme.inkSlate)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(AuraTheme.inkSlate.opacity(0.13), in: Capsule())
-                }
-            }
-        }
-        .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
-    }
-
-    // MARK: - Step 3: Permissions & Context
-
-    private var stepPermissionsContent: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("开启顺时环境与温柔提醒")
-                    .font(.system(.title2, design: .serif, weight: .semibold))
-                    .foregroundStyle(AuraTheme.primaryText)
-
-                Text("本地气候与节气会参与辨证（排除外湿误判），所有权限均可按需跳过。")
-                    .font(.subheadline)
-                    .foregroundStyle(AuraTheme.secondaryText)
-            }
-
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Label("本地城市与实时气象", systemImage: "location.fill")
-                        .font(.headline)
-                        .foregroundStyle(AuraTheme.primaryText)
-                    Spacer()
-                    Text("\(city) · \(Int(weatherTempC.rounded()))°C \(weatherCondition)")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(AuraTheme.sageGreen)
-                }
-
-                Text("用于结合温湿度、风速与二十四节气调整户外运动及祛湿强度。")
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.secondaryText)
-
-                Button {
-                    Task {
-                        await fetchWeatherInOnboarding()
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        if isFetchingWeather {
-                            ProgressView().controlSize(.mini).tint(.white)
-                        } else {
-                            Image(systemName: "sun.max.fill")
-                        }
-                        Text(isFetchingWeather ? "正在获取定位天气…" : "授权定位并同步当前城市天气")
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 11)
-                    .background(AuraTheme.sageGreen, in: Capsule())
-                }
-                .disabled(isFetchingWeather)
-
-                if let weatherStatusMessage {
-                    Text(weatherStatusMessage)
-                        .font(.caption)
-                        .foregroundStyle(AuraTheme.sageGreen)
-                }
-            }
-            .padding(16)
-            .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
-
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Label("关键时段温和提醒", systemImage: "bell.badge.fill")
-                        .font(.headline)
-                        .foregroundStyle(AuraTheme.primaryText)
-                    Spacer()
-                    Text(notificationEnabled ? "已开启" : "未开启")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(notificationEnabled ? AuraTheme.sageGreen : AuraTheme.secondaryText)
-                }
-
-                Text("仅在喝茶饮、运动窗口、睡前控水等节点轻提醒，卡片完成后自动撤销。")
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.secondaryText)
-
-                Button {
-                    Task {
-                        await enableNotificationsInOnboarding()
-                    }
-                } label: {
-                    Text(notificationEnabled ? "已允许温和提醒" : "允许发送温和顺时提醒")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(notificationEnabled ? AuraTheme.sageGreen : AuraTheme.primaryText)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(
-                            notificationEnabled ? AuraTheme.sageGreen.opacity(0.13) : AuraTheme.subtleSurface,
-                            in: Capsule()
-                        )
-                }
-
-                if let notificationStatusMessage {
-                    Text(notificationStatusMessage)
-                        .font(.caption)
-                        .foregroundStyle(AuraTheme.secondaryText)
-                }
-            }
-            .padding(16)
-            .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
-
-            Button {
-                isShowingAISettings = true
-            } label: {
-                HStack {
-                    Image(systemName: isAILiveConfigured ? "sparkles" : "cpu")
-                        .foregroundStyle(isAILiveConfigured ? AuraTheme.sageGreen : AuraTheme.warmGinger)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(isAILiveConfigured ? "AI 引擎：已配置云端模型" : "AI 引擎：内置离线演示引擎（可点击配置 Key）")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(AuraTheme.primaryText)
-                        Text("未填 Key 也可直接完成建档与全流程体验")
-                            .font(.caption2)
-                            .foregroundStyle(AuraTheme.secondaryText)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundStyle(AuraTheme.secondaryText)
-                }
-                .padding(14)
-                .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+                .foregroundStyle(isDone ? AuraTheme.sageGreen : .white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(
+                    isDone ? AuraTheme.sageGreen.opacity(0.14) : AuraTheme.primaryText.opacity(0.86),
+                    in: Capsule()
+                )
             }
             .buttonStyle(.plain)
+            .disabled(isLoading || isDone)
         }
+        .padding(14)
+        .background(
+            Color.white.opacity(0.56),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
     }
 
-    // MARK: - Step 4: Assessment Result
-
-    private var stepAssessmentContent: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if isGeneratingAssessment {
-                VStack(spacing: 14) {
-                    ProgressView()
-                        .controlSize(.large)
-                        .tint(AuraTheme.sageGreen)
-
-                    Text(streamingStatus ?? "正在四诊合参并生成第 1 份顺时方案…")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(AuraTheme.primaryText)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(32)
-                .frame(maxWidth: .infinity)
-                .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
-            } else if let result = assessmentResult {
-                let res = result.response
-                let stage = res.suggestedPhaseSpec.resolvedStageKind
-                let boundary = res.suggestedPhaseSpec.dietaryBoundary
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("初诊医嘱总结")
-                        .font(.system(.title2, design: .serif, weight: .semibold))
-                        .foregroundStyle(AuraTheme.primaryText)
-
-                    Text("先摸清身体现在的卡点、调理方向与预期周期，再看每天吃练什么会更从容。")
-                        .font(.subheadline)
-                        .foregroundStyle(AuraTheme.secondaryText)
-                }
-
-                // 1. 体质倾向与置信度
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("初诊体质倾向")
-                            .font(.headline)
-                            .foregroundStyle(AuraTheme.primaryText)
-
-                        Spacer()
-
-                        Text("置信度 \(res.clampedConfidence)%")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(res.clampedConfidence >= 80 ? AuraTheme.sageGreen : AuraTheme.warmGinger)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background((res.clampedConfidence >= 80 ? AuraTheme.sageGreen : AuraTheme.warmGinger).opacity(0.14), in: Capsule())
-                    }
-
-                    FlowLayout(spacing: 8, lineSpacing: 8) {
-                        ForEach(res.allConstitutionTags, id: \.self) { tag in
-                            Text(tag)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(AuraTheme.warmGinger)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(AuraTheme.warmGinger.opacity(0.13), in: Capsule())
-                        }
-                    }
-
-                    if !selectedCustomSymptoms.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("已结合考量的兼症细节：")
-                                .font(.caption2)
-                                .foregroundStyle(AuraTheme.secondaryText)
-                            FlowLayout(spacing: 6, lineSpacing: 6) {
-                                ForEach(selectedCustomSymptoms, id: \.self) { sym in
-                                    Text(sym)
-                                        .font(.caption2.weight(.medium))
-                                        .foregroundStyle(AuraTheme.sageGreen)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 3)
-                                        .background(AuraTheme.sageGreen.opacity(0.12), in: Capsule())
-                                }
-                            }
-                        }
-                    }
-
-                    if res.needsThreeDayTrial {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "arrow.triangle.2.circlepath.circle.fill")
-                                .foregroundStyle(AuraTheme.warmGinger)
-                            Text("已开启「前 3 天以方测证试探校准」：先温和试探观察 2 天，复诊反馈后系统会自动纠偏并将置信度提至 82%+。")
-                                .font(.caption)
-                                .foregroundStyle(AuraTheme.primaryText)
-                        }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(AuraTheme.warmGinger.opacity(0.11), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                }
-                .padding(16)
-                .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(stage.accentColor.opacity(0.35), lineWidth: 1))
-
-                // 2. 当前主要问题是什么
-                consultAdvisoryCard(
-                    icon: "stethoscope",
-                    tint: AuraTheme.warmGinger,
-                    title: "1. 你现在主要卡在什么问题？",
-                    bodyText: res.plainDiagnosis,
-                    footerBadge: "依据：\(res.clinicalSummary)"
-                )
-
-                // 3. 整体调整思路与分期
-                consultAdvisoryCard(
-                    icon: "arrow.triangle.branch",
-                    tint: stage.accentColor,
-                    title: "2. 接下来的整体调整思路",
-                    bodyText: res.strategyOverview,
-                    footerBadge: "第 1 步：\(res.suggestedPhaseSpec.phaseName)（\(res.suggestedPhaseSpec.therapeuticPrinciple)）\n之后衔接：\(res.suggestedPhaseSpec.nextStageHint)"
-                )
-
-                // 4. 大概需要多久 & 怎么看效果
-                consultAdvisoryCard(
-                    icon: "calendar.badge.clock",
-                    tint: AuraTheme.inkSlate,
-                    title: "3. 大概需要多久、怎么看有效？",
-                    bodyText: res.expectedTimeline,
-                    footerBadge: "本阶段预计 \(res.suggestedPhaseSpec.normalizedPlannedDays) 天 · 转段信号：\(res.suggestedPhaseSpec.exitCriteria)"
-                )
-
-                // 5. 饮食红绿灯边界（防焦虑）
-                VStack(alignment: .leading, spacing: 12) {
-                    Label("4. 饮食红绿灯（不必死守推荐菜单）", systemImage: "leaf.circle.fill")
-                        .font(.headline)
-                        .foregroundStyle(AuraTheme.primaryText)
-
-                    Text(boundary.flexibilityNote)
-                        .font(.caption)
-                        .foregroundStyle(AuraTheme.primaryText)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(AuraTheme.sageGreen.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        boundaryRow(label: "绿灯 · 放心吃 / 饿了可加餐", items: boundary.greenLightFoods, tint: AuraTheme.sageGreen)
-                        boundaryRow(label: "黄灯 · 适量减半", items: boundary.yellowLightLimit, tint: AuraTheme.warmGinger)
-                        boundaryRow(label: "红灯 · 本阶段尽量避开", items: boundary.redLightAvoid, tint: .red.opacity(0.82))
-                    }
-                }
-                .padding(16)
-                .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
-            } else if let assessmentError {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("生成初诊方案时遇到问题：\(assessmentError)")
-                        .font(.subheadline)
-                        .foregroundStyle(.red)
-
-                    Button("重试生成") {
-                        Task {
-                            await runFinalAssessment()
-                        }
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AuraTheme.sageGreen)
-                }
-                .padding(16)
-                .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }
-        }
-    }
-
-    // MARK: - Bottom Action Bar
+    // MARK: - Bottom Bar
 
     private var bottomActionBar: some View {
         Button {
-            Task {
-                await handlePrimaryAction()
-            }
+            advanceOrComplete()
         } label: {
-            HStack(spacing: 8) {
-                if isCheckingFollowUp || isGeneratingAssessment {
-                    ProgressView()
-                        .controlSize(.small)
-                        .tint(.white)
-                }
-                Text(primaryButtonTitle)
-                    .font(.headline)
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 15)
-            .background(isPrimaryEnabled ? AuraTheme.sageGreen : AuraTheme.secondaryText.opacity(0.35), in: Capsule())
+            Text(currentStep == .sensing ? "看看此刻的气韵" : "继续")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .background(AuraTheme.primaryText.opacity(0.88), in: Capsule())
         }
-        .disabled(!isPrimaryEnabled || isCheckingFollowUp || isGeneratingAssessment)
         .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(AuraTheme.canvasBackground.opacity(0.96))
+        .padding(.top, 8)
+        .padding(.bottom, 14)
     }
 
-    private var primaryButtonTitle: String {
+    // MARK: - Actions & Persistence
+
+    private func advanceOrComplete() {
         switch currentStep {
-        case .basics:
-            return "下一步：开始四诊辨体质"
-        case .diagnosis:
-            if isCheckingFollowUp {
-                return "正在分析十问歌线索…"
-            }
-            if diagnosisMode == .adaptiveInquiry && followUpResponse == nil {
-                return "校验并进入下一步"
-            }
-            return "下一步：环境与提醒设置"
-        case .permissions:
-            return "生成我的第 1 份顺时方案"
-        case .assessment:
-            return isGeneratingAssessment ? "正在整理初诊医嘱…" : "明白思路，看今日具体安排"
-        }
-    }
-
-    private var isPrimaryEnabled: Bool {
-        switch currentStep {
-        case .basics:
-            return heightCM > 80 && weightKG > 25 && targetWeightKG > 25
-        case .diagnosis:
-            if diagnosisMode == .adaptiveInquiry {
-                return allBaseAnswered && allFollowUpAnswered
-            }
-            return !reportText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || tongueImage != nil
-                || faceImage != nil
-        case .permissions:
-            return true
-        case .assessment:
-            return assessmentResult != nil
-        }
-    }
-
-    // MARK: - Actions
-
-    private func handlePrimaryAction() async {
-        switch currentStep {
-        case .basics:
-            withAnimation(.easeInOut(duration: 0.22)) {
-                currentStep = .diagnosis
-            }
-
-        case .diagnosis:
-            if diagnosisMode == .adaptiveInquiry && followUpResponse == nil {
-                isCheckingFollowUp = true
-                defer { isCheckingFollowUp = false }
-                let orderedBase = orderedBaseAnswers()
-                do {
-                    let result = try await AIService.shared.generateAdaptiveOnboardingFollowUp(
-                        gender: gender,
-                        ageRange: ageRange,
-                        healthSafetyFlags: healthSafetyFlags,
-                        heightCM: heightCM,
-                        weightKG: weightKG,
-                        targetWeightKG: targetWeightKG,
-                        baseAnswers: orderedBase,
-                        customSymptoms: selectedCustomSymptoms,
-                        reportText: reportText,
-                        hasTongueImage: tongueImage != nil,
-                        hasFaceImage: faceImage != nil,
-                        city: city,
-                        weatherTempC: weatherTempC,
-                        weatherCondition: weatherCondition
-                    )
-                    if result.payload.needFollowUp && !result.payload.questions.isEmpty {
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.85)) {
-                            followUpResponse = result.payload
-                        }
-                        return
-                    }
-                } catch {
-                    // 追问生成异常时平滑进入下一步
-                    AILog.warning("Onboarding", "追问阶段异常，跳过追加问题: \(error.localizedDescription)")
-                }
-            }
-            withAnimation(.easeInOut(duration: 0.22)) {
-                currentStep = .permissions
-            }
-
-        case .permissions:
-            withAnimation(.easeInOut(duration: 0.22)) {
-                currentStep = .assessment
-            }
-            await runFinalAssessment()
-
-        case .assessment:
-            if let result = assessmentResult {
-                persistOnboardingResult(result.response, source: result.source)
-                HapticFeedback.notify(.success)
-                onCompleted()
-            }
-        }
-    }
-
-    private func orderedBaseAnswers() -> [OnboardingInquiryAnswer] {
-        baseQuestions.compactMap { q in
-            guard let selections = baseAnswers[q.id], !selections.isEmpty else { return nil }
-            return OnboardingInquiryAnswer(
-                id: q.id,
-                question: q.question,
-                answer: selections.joined(separator: "、")
-            )
-        }
-    }
-
-    private func addCustomDietTag() {
-        let trimmed = newDietTag.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        if !selectedDietPrefs.contains(trimmed) {
+        case .welcome:
+            enterOnboardingFromWelcome()
+        case .auraBaseline:
             HapticFeedback.impact(.light)
-            selectedDietPrefs.append(trimmed)
-        }
-        newDietTag = ""
-    }
-
-    private func addCustomFitnessTag() {
-        let trimmed = newFitnessTag.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        if !selectedFitnessPrefs.contains(trimmed) {
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                currentStep = .boundaries
+            }
+        case .boundaries:
             HapticFeedback.impact(.light)
-            selectedFitnessPrefs.append(trimmed)
-        }
-        newFitnessTag = ""
-    }
-
-    private func orderedAllAnswers() -> [OnboardingInquiryAnswer] {
-        var all = orderedBaseAnswers()
-        if let followUpQuestions = followUpResponse?.questions {
-            for q in followUpQuestions {
-                if let ans = followUpAnswers[q.id] {
-                    all.append(OnboardingInquiryAnswer(id: q.id, question: q.question, answer: ans))
-                }
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                currentStep = .sensing
             }
-        }
-        if !selectedCustomSymptoms.isEmpty {
-            all.append(OnboardingInquiryAnswer(
-                id: "custom_micro_symptoms",
-                question: "自诉兼症与细微体征",
-                answer: selectedCustomSymptoms.joined(separator: "、")
-            ))
-        }
-        let trimmedNote = constraintNote.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedNote.isEmpty {
-            all.append(OnboardingInquiryAnswer(id: "extra_constraint", question: "个人特殊限制与设备补充", answer: trimmedNote))
-        }
-        return all
-    }
-
-    private func runFinalAssessment() async {
-        isGeneratingAssessment = true
-        assessmentError = nil
-        streamingStatus = "正在综合四诊线索…"
-        defer {
-            isGeneratingAssessment = false
-            streamingStatus = nil
-        }
-
-        do {
-            let result = try await AIService.shared.evaluateOnboardingConstitution(
-                gender: gender,
-                ageRange: ageRange,
-                healthSafetyFlags: healthSafetyFlags,
-                heightCM: heightCM,
-                weightKG: weightKG,
-                targetWeightKG: targetWeightKG,
-                diningEnvironment: diningEnvironment,
-                dietaryPreferences: selectedDietPrefs,
-                fitnessPreferences: selectedFitnessPrefs,
-                customSymptoms: selectedCustomSymptoms,
-                allAnswers: orderedAllAnswers(),
-                reportText: reportText,
-                tongueImage: tongueImage,
-                faceImage: faceImage,
-                city: city,
-                weatherTempC: weatherTempC,
-                weatherCondition: weatherCondition,
-                weatherHumidity: weatherHumidity,
-                onStreamProgress: { progress in
-                    Task { @MainActor in
-                        streamingStatus = progress
-                    }
-                }
-            )
-            withAnimation(.spring(response: 0.34, dampingFraction: 0.85)) {
-                assessmentResult = (result.payload, result.source)
-            }
-        } catch {
-            assessmentError = error.localizedDescription
+        case .sensing:
+            persistAndComplete()
         }
     }
 
-    private func persistOnboardingResult(_ response: AIOnboardingConstitutionResponse, source: AIServiceSource) {
-        clearExistingUserDataForRebuild()
+    private func requestWeatherInOnboarding() async {
+        isFetchingWeather = true
+        defer { isFetchingWeather = false }
 
-        let methodParts: [String] = [
-            diagnosisMode == .adaptiveInquiry ? "4+2辨证" : "报告导入",
-            tongueImage != nil ? "舌象" : nil,
-            faceImage != nil ? "面色" : nil
-        ].compactMap { $0 }
-
-        let trimmedNote = constraintNote.trimmingCharacters(in: .whitespacesAndNewlines)
-        var initialTolerance = [response.baselineToleranceNote]
-        if !trimmedNote.isEmpty && !initialTolerance.contains(trimmedNote) {
-            initialTolerance.append("个人限制：\(trimmedNote)")
+        if let weather = await WeatherContextService.shared.fetchCurrentWeather() {
+            city = weather.city
+            weatherTempC = weather.tempC
+            weatherApparentTempC = weather.apparentTempC
+            weatherCondition = weather.condition
+            weatherHumidity = weather.humidityPercent
+            weatherDewPointC = weather.dewPointC
+            weatherPressureHpa = weather.pressureHpa
+            weatherTempDelta24hC = weather.tempDelta24hC
+            weatherWindKmh = weather.windSpeedKmh
+            weatherSource = weather.source
+            weatherGranted = true
+            weatherStatusText = "已感知：\(weather.city) \(Int(weather.tempC.rounded()))°C \(weather.condition)"
+        } else {
+            weatherStatusText = "暂未拿到定位，已先按 \(city) 天气作为参考"
         }
-
-        let profile = UserConstitutionProfile(
-            gender: gender,
-            ageRange: ageRange,
-            healthSafetyFlags: healthSafetyFlags,
-            heightCM: heightCM,
-            weightKG: weightKG,
-            targetWeightKG: targetWeightKG,
-            constitutionTags: response.allConstitutionTags,
-            customSymptoms: selectedCustomSymptoms,
-            dietaryPreferences: selectedDietPrefs,
-            fitnessPreferences: selectedFitnessPrefs,
-            toleranceNotes: initialTolerance,
-            constitutionConfidencePercent: response.clampedConfidence,
-            assessmentMethod: methodParts.joined(separator: " + "),
-            needsCalibrationTrial: response.needsThreeDayTrial,
-            diningEnvironment: diningEnvironment,
-            rawReportSummary: reportText.isEmpty ? response.clinicalSummary : reportText
-        )
-        modelContext.insert(profile)
-
-        let phaseSpec = response.suggestedPhaseSpec
-        let boundary = phaseSpec.dietaryBoundary
-        let phase = RegimenPhase(
-            stageKind: phaseSpec.resolvedStageKind,
-            phaseName: phaseSpec.phaseName,
-            therapeuticPrinciple: phaseSpec.therapeuticPrinciple,
-            exitCriteria: phaseSpec.exitCriteria,
-            nextStageHint: phaseSpec.nextStageHint,
-            startDate: .now,
-            plannedDays: phaseSpec.normalizedPlannedDays,
-            status: .active,
-            triggerSummary: "首次四诊建档（\(profile.assessmentMethod) · \(source.rawValue)）",
-            greenLightFoods: boundary.greenLightFoods,
-            yellowLightFoods: boundary.yellowLightLimit,
-            redLightFoods: boundary.redLightAvoid,
-            dietaryFlexibilityNote: boundary.flexibilityNote
-        )
-        modelContext.insert(phase)
-
-        let evolutionRecord = ConstitutionEvolutionRecord(
-            date: .now,
-            phaseName: phase.phaseName,
-            stageKind: phase.stageKind,
-            therapeuticPrinciple: phase.therapeuticPrinciple,
-            outcomeTitle: "首次四诊建档",
-            clinicalNote: "\(response.plainDiagnosis) 思路：\(response.strategyOverview)",
-            constitutionSnapshotTags: response.allConstitutionTags,
-            deltaSummary: response.baselineDeltaSummary,
-            toleranceNote: response.baselineToleranceNote
-        )
-        modelContext.insert(evolutionRecord)
-
-        let solar = SolarTermCalculator.term(for: .now)
-        let snapshot = DailyContextSnapshot(
-            date: .now,
-            weatherTempC: weatherTempC,
-            weatherCondition: weatherCondition,
-            city: city,
-            weatherHumidity: weatherHumidity,
-            weatherWindSpeedKmh: weatherWindKmh,
-            weatherSource: weatherSource,
-            solarTermName: solar.name,
-            userReportedSymptoms: [],
-            recoveryPhase: phase.badgeText(for: .now),
-            therapeuticPrinciple: phase.therapeuticPrinciple,
-            regimenPhase: phase
-        )
-        modelContext.insert(snapshot)
-
-        var cards: [ActionCard] = []
-        for (index, item) in response.initialDayCards.enumerated() {
-            let adapted = DietaryAdaptationHelper.adaptPayload(
-                item,
-                diningEnvironment: diningEnvironment,
-                dietaryPreferences: selectedDietPrefs,
-                healthSafetyFlags: healthSafetyFlags
-            )
-            let card = ActionCard(
-                category: adapted.resolvedCategory,
-                timeSlot: adapted.timeSlot,
-                title: adapted.title,
-                actionDetail: adapted.actionDetail,
-                reasoning: adapted.clampedReasoning,
-                corePrinciple: adapted.corePrinciple,
-                flexibleSwapHint: adapted.flexibleSwapHint,
-                isCompleted: false,
-                sortOrder: index,
-                snapshot: snapshot
-            )
-            modelContext.insert(card)
-            cards.append(card)
-        }
-        snapshot.actionCards = cards
-
-        try? modelContext.save()
     }
 
-    private func enterWithDemoProfile() {
-        clearExistingUserDataForRebuild()
-        MockDataSeeder.seedIfNeeded(in: modelContext)
-        HapticFeedback.impact(.light)
-        onCompleted()
+    private func requestMotionInOnboarding() async {
+        isFetchingMotion = true
+        defer { isFetchingMotion = false }
+
+        let motion = await MotionActivityContextService.shared.refreshActivitySnapshot()
+        if motion.isAvailable {
+            motionGranted = true
+            motionStatusText = "已开启 · 今日已走 \(motion.todaySteps) 步"
+        } else {
+            motionStatusText = "当前设备暂不支持步数感知，已为你自动跳过"
+        }
+    }
+
+    private func mappedConstitutionTags() -> [String] {
+        var tags: [String] = []
+        switch thermalChoice {
+        case .cool: tags.append("阳虚偏寒")
+        case .warm: tags.append("内热偏燥")
+        case .neutral: break
+        }
+        if clarityChoice == .heavy {
+            tags.append("痰湿倾向")
+        }
+        if vitalityChoice == .recharging {
+            tags.append("气虚倾向")
+        }
+        return tags.isEmpty ? ["平和质"] : tags
     }
 
     private func clearExistingUserDataForRebuild() {
@@ -1718,144 +827,126 @@ struct OnboardingFlowView: View {
         records.forEach { modelContext.delete($0) }
     }
 
-    private func fetchWeatherInOnboarding() async {
-        isFetchingWeather = true
-        defer { isFetchingWeather = false }
+    private func persistAndComplete() {
+        guard !isTransitioningToHome else { return }
+        clearExistingUserDataForRebuild()
 
-        if let weather = await WeatherContextService.shared.fetchCurrentWeather() {
-            city = weather.city
-            weatherTempC = weather.tempC
-            weatherCondition = weather.condition
-            weatherHumidity = weather.humidityPercent
-            weatherWindKmh = weather.windSpeedKmh
-            weatherSource = weather.source
-            weatherStatusMessage = "已同步 \(weather.city) \(Int(weather.tempC.rounded()))°C \(weather.condition)（\(weather.source)）"
-        } else {
-            weatherStatusMessage = "暂未获取定位，将默认按 \(city) \(Int(weatherTempC.rounded()))°C 作为气候基线。"
-        }
-    }
+        let tags = mappedConstitutionTags()
+        let profile = UserConstitutionProfile(
+            gender: "未设置",
+            ageRange: "未设置",
+            healthSafetyFlags: selectedSafetyFlags,
+            heightCM: 170.0,
+            weightKG: 65.0,
+            targetWeightKG: 65.0,
+            constitutionTags: tags,
+            customSymptoms: [],
+            dietaryPreferences: selectedDietAvoids,
+            fitnessPreferences: [],
+            toleranceNotes: [],
+            constitutionConfidencePercent: 75,
+            assessmentMethod: "极简气韵冷启动",
+            needsCalibrationTrial: false,
+            diningEnvironment: diningEnvironment,
+            rawReportSummary: ""
+        )
+        modelContext.insert(profile)
 
-    private func enableNotificationsInOnboarding() async {
-        let granted = await GentleNotificationService.shared.requestAuthorization()
-        notificationEnabled = granted
-        var prefs = NotificationPreferences.load()
-        prefs.isEnabled = granted
-        prefs.save()
-        notificationStatusMessage = granted ? "温和提醒已准备就绪。" : "未获得通知权限，后续可在首页铃铛设置。"
-    }
+        let phase = RegimenPhase(
+            stageKind: .maintenance,
+            phaseName: "日常动态平衡期",
+            therapeuticPrinciple: "顺应时令与日常体感，动态稳住饮食起居节奏",
+            exitCriteria: "整体状态稳妥轻快，饮食作息从容舒适",
+            nextStageHint: "随天时气候、活动负荷与偶尔放纵后的找回持续动态微调",
+            startDate: .now,
+            plannedDays: 14,
+            status: .active,
+            triggerSummary: "极简气韵冷启动",
+            greenLightFoods: ["温热蛋白", "时令热蔬", "常温或温热饮品"],
+            yellowLightFoods: ["精制甜食适量", "常温水果少量"],
+            redLightFoods: selectedDietAvoids.isEmpty ? ["空腹过量生冷冰饮"] : selectedDietAvoids + ["空腹过量生冷冰饮"]
+        )
+        modelContext.insert(phase)
 
-    private func recognizeReportPhoto(_ item: PhotosPickerItem) async {
-        isRecognizingReport = true
-        defer { isRecognizingReport = false }
+        let evolutionRecord = ConstitutionEvolutionRecord(
+            date: .now,
+            phaseName: phase.phaseName,
+            stageKind: phase.stageKind,
+            therapeuticPrinciple: phase.therapeuticPrinciple,
+            outcomeTitle: "首次开启气韵",
+            clinicalNote: "初设底色：\(tags.joined(separator: "、"))；就餐场景：\(diningEnvironment)。",
+            constitutionSnapshotTags: tags,
+            deltaSummary: "完成极简冷启动",
+            toleranceNote: ""
+        )
+        modelContext.insert(evolutionRecord)
 
-        guard let data = try? await item.loadTransferable(type: Data.self),
-              let image = UIImage(data: data),
-              let text = try? await ConstitutionReportParser.recognizeText(from: image) else {
-            return
-        }
-        reportText = text
-        let parsed = ConstitutionReportParser.parse(text: text)
-        if let h = parsed.heightCM { heightCM = h }
-        if let w = parsed.weightKG { weightKG = w }
-        if let tw = parsed.targetWeightKG { targetWeightKG = tw }
-    }
+        let solar = SolarTermCalculator.term(for: .now)
+        let snapshot = DailyContextSnapshot(
+            date: .now,
+            weatherTempC: weatherTempC,
+            weatherApparentTempC: weatherApparentTempC,
+            weatherCondition: weatherCondition,
+            city: city,
+            weatherHumidity: weatherHumidity,
+            weatherDewPointC: weatherDewPointC,
+            weatherPressureHpa: weatherPressureHpa,
+            weatherTempDelta24hC: weatherTempDelta24hC,
+            weatherWindSpeedKmh: weatherWindKmh,
+            weatherSource: weatherSource,
+            solarTermName: solar.name,
+            userReportedSymptoms: [],
+            recoveryPhase: phase.badgeText(for: .now),
+            therapeuticPrinciple: phase.therapeuticPrinciple,
+            regimenPhase: phase
+        )
+        modelContext.insert(snapshot)
 
-    private func consultAdvisoryCard(
-        icon: String,
-        tint: Color,
-        title: String,
-        bodyText: String,
-        footerBadge: String
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(title, systemImage: icon)
-                .font(.headline)
-                .foregroundStyle(AuraTheme.primaryText)
+        let profileContext = AIProfileContext(profile: profile)
+        let snapshotContext = AISnapshotContext(snapshot: snapshot)
+        let plan = AIService.offlineMultiDayPlan(daysCount: 1, profile: profileContext, snapshot: snapshotContext)
 
-            Text(bodyText)
-                .font(.subheadline)
-                .foregroundStyle(AuraTheme.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Text(footerBadge)
-                .font(.caption)
-                .foregroundStyle(AuraTheme.secondaryText)
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
-    }
-
-    private func boundaryRow(label: String, items: [String], tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(tint)
-
-            FlowLayout(spacing: 6, lineSpacing: 6) {
-                ForEach(items, id: \.self) { item in
-                    Text(item)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(tint)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(tint.opacity(0.11), in: Capsule())
-                }
+        var cards: [ActionCard] = []
+        if let firstDay = plan.days.first {
+            for (index, item) in firstDay.cards.enumerated() {
+                let adapted = DietaryAdaptationHelper.adaptPayload(
+                    item,
+                    diningEnvironment: diningEnvironment,
+                    dietaryPreferences: selectedDietAvoids,
+                    healthSafetyFlags: selectedSafetyFlags
+                )
+                let card = ActionCard(
+                    category: adapted.resolvedCategory,
+                    timeSlot: adapted.timeSlot,
+                    title: adapted.title,
+                    actionDetail: adapted.actionDetail,
+                    reasoning: adapted.clampedReasoning,
+                    corePrinciple: adapted.corePrinciple,
+                    flexibleSwapHint: adapted.flexibleSwapHint,
+                    isCompleted: false,
+                    sortOrder: index,
+                    snapshot: snapshot
+                )
+                modelContext.insert(card)
+                cards.append(card)
             }
+        }
+        snapshot.actionCards = cards
+
+        try? modelContext.save()
+        HapticFeedback.notify(.success)
+        fieldState.registerTap()
+        withAnimation(.easeInOut(duration: 0.38)) {
+            isTransitioningToHome = true
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(420))
+            onCompleted()
         }
     }
 }
 
-private struct SelectableChipsWrap: View {
-    let presets: [String]
-    @Binding var selected: [String]
-    let tint: Color
-
-    private var allDisplayItems: [String] {
-        var merged = presets
-        for custom in selected where !merged.contains(custom) {
-            merged.append(custom)
-        }
-        return merged
-    }
-
-    var body: some View {
-        FlowLayout(spacing: 8, lineSpacing: 8) {
-            ForEach(allDisplayItems, id: \.self) { item in
-                let isSelected = selected.contains(item)
-                let isCustom = !presets.contains(item)
-                Button {
-                    HapticFeedback.impact(.light)
-                    if isSelected {
-                        selected.removeAll { $0 == item }
-                    } else {
-                        selected.append(item)
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(item)
-                            .font(.caption.weight(.medium))
-                        if isCustom && isSelected {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 9, weight: .bold))
-                        }
-                    }
-                    .foregroundStyle(isSelected ? .white : AuraTheme.primaryText)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 7)
-                    .background(isSelected ? tint : AuraTheme.subtleSurface, in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-}
-
-#Preview {
+#Preview("极简 3 屏建档") {
     OnboardingFlowView(onCompleted: {})
         .modelContainer(PreviewSupport.makeContainer())
 }

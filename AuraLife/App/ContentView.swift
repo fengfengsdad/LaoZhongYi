@@ -7,18 +7,25 @@ struct ContentView: View {
     @Query private var profiles: [UserConstitutionProfile]
 
     var body: some View {
-        Group {
+        ZStack {
+            AuraFieldPalette.daylightBackground.ignoresSafeArea()
+
             if hasCompletedOnboarding {
                 MainTabView()
+                    .zIndex(0)
+                    .transition(.opacity)
             } else {
                 OnboardingFlowView {
-                    withAnimation(.easeInOut(duration: 0.28)) {
+                    withAnimation(.easeInOut(duration: 0.65)) {
                         hasMigratedExistingUser = true
                         hasCompletedOnboarding = true
                     }
                 }
+                .zIndex(1)
+                .transition(.opacity)
             }
         }
+        .animation(.easeInOut(duration: 0.65), value: hasCompletedOnboarding)
         .task {
             if !hasMigratedExistingUser {
                 hasMigratedExistingUser = true

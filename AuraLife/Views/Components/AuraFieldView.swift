@@ -11,18 +11,37 @@ final class AuraFieldState {
     /// 0 = 球在初始位置；1 = 球已滑出，气韵退到两侧
     var settle: CGFloat = 0
     var tapDate: Date = .distantPast
+    var smoothFrameTransitions: Bool = false
+    private(set) var hasAnchoredFrame: Bool = false
 
     @ObservationIgnored private var restCenterY: CGFloat?
+
+    init(smoothFrameTransitions: Bool = false) {
+        self.smoothFrameTransitions = smoothFrameTransitions
+    }
 
     func updateOrbFrame(_ frame: CGRect) {
         guard frame.width > 0, frame.height > 0 else { return }
         let center = CGPoint(x: frame.midX, y: frame.midY)
-        if restCenterY == nil { restCenterY = center.y }
-        let rest = restCenterY ?? center.y
         let radius = min(frame.width, frame.height) * 0.32
         orbCenter = center
         orbRadius = radius
-        settle = min(1, max(0, (rest - center.y) / max(rest + radius, 1)))
+        hasAnchoredFrame = true
+        if smoothFrameTransitions {
+            settle = 0
+        } else {
+            if restCenterY == nil { restCenterY = center.y }
+            let rest = restCenterY ?? center.y
+            settle = min(1, max(0, (rest - center.y) / max(rest + radius, 1)))
+        }
+    }
+
+    func updateAuraAnchor(center: CGPoint, radius: CGFloat) {
+        guard radius > 0 else { return }
+        orbCenter = center
+        orbRadius = radius
+        settle = 0
+        hasAnchoredFrame = true
     }
 
     func registerTap() {
@@ -116,6 +135,100 @@ enum AuraFieldPalette {
     }
 }
 
+/// 连续相位积分时钟：避免在 Shader 中直接把动态速度/频率乘以绝对时间，导致清沉/蓄能切换时动画瞬间加速。
+@MainActor
+private final class AuraPhaseClock {
+    struct Sample {
+        let elapsed: Float
+        let driftY: Float
+        let breathPhase: Float
+        let center: CGPoint
+        let radius: CGFloat
+    }
+
+    private var lastDate: Date?
+    private var elapsedTime: Double = 0
+    private var driftY: Double = 0
+    private var breathPhase: Double = 0
+    private var smoothedCenter: CGPoint?
+    private var smoothedRadius: CGFloat?
+
+    func advance(
+        to now: Date,
+        clarity: Double,
+        vitality: Double,
+        flowSpeedRange: ClosedRange<Double>,
+        periodBase: Double,
+        periodSpan: Double,
+        targetCenter: CGPoint,
+        targetRadius: CGFloat,
+        hasAnchoredFrame: Bool,
+        smoothFrameTransitions: Bool,
+        isPaused: Bool
+    ) -> Sample {
+        let resolvedCenter: CGPoint
+        let resolvedRadius: CGFloat
+
+        if isPaused {
+            lastDate = nil
+            resolvedCenter = (smoothFrameTransitions ? smoothedCenter : nil) ?? targetCenter
+            resolvedRadius = (smoothFrameTransitions ? smoothedRadius : nil) ?? targetRadius
+            return Sample(
+                elapsed: Float(elapsedTime),
+                driftY: Float(driftY),
+                breathPhase: Float(breathPhase),
+                center: resolvedCenter,
+                radius: resolvedRadius
+            )
+        }
+
+        let dt: Double
+        if let lastDate {
+            dt = min(0.05, max(0, now.timeIntervalSince(lastDate)))
+        } else {
+            dt = 0
+        }
+        self.lastDate = now
+
+        let clampedClarity = min(1, max(0, clarity))
+        let clampedVitality = min(1, max(0, vitality))
+        let flowSpeed = flowSpeedRange.lowerBound + (flowSpeedRange.upperBound - flowSpeedRange.lowerBound) * clampedClarity
+        let riseDir = -0.85 + 1.85 * clampedClarity
+        let period = max(1.0, periodBase - clampedVitality * periodSpan)
+
+        elapsedTime += dt
+        driftY += dt * riseDir * flowSpeed
+        breathPhase = (breathPhase + dt * (2.0 * .pi / period)).truncatingRemainder(dividingBy: 2.0 * .pi)
+
+        if hasAnchoredFrame {
+            if smoothFrameTransitions, let prevCenter = smoothedCenter, let prevRadius = smoothedRadius, dt > 0 {
+                let alpha = CGFloat(1.0 - exp(-dt * 6.5))
+                resolvedCenter = CGPoint(
+                    x: prevCenter.x + (targetCenter.x - prevCenter.x) * alpha,
+                    y: prevCenter.y + (targetCenter.y - prevCenter.y) * alpha
+                )
+                resolvedRadius = prevRadius + (targetRadius - prevRadius) * alpha
+            } else {
+                resolvedCenter = targetCenter
+                resolvedRadius = targetRadius
+            }
+            smoothedCenter = resolvedCenter
+            smoothedRadius = resolvedRadius
+        } else {
+            resolvedCenter = targetCenter
+            resolvedRadius = targetRadius
+        }
+
+        return Sample(
+            elapsed: Float(elapsedTime),
+            driftY: Float(driftY),
+            breathPhase: Float(breathPhase),
+            center: resolvedCenter,
+            radius: resolvedRadius
+        )
+    }
+}
+
 /// 全屏气韵场：通透黑玻璃球 + 持续流动的气韵烟（Metal shader）。
 struct AuraFieldView: View {
     let thermal: Double
@@ -130,12 +243,32 @@ struct AuraFieldView: View {
 
     @State private var isVisible = true
     @State private var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-    @State private var fromValues = SIMD3<Double>(0, 0.7, 0.72)
-    @State private var toValues = SIMD3<Double>(0, 0.7, 0.72)
+    @State private var fromValues: SIMD3<Double>
+    @State private var toValues: SIMD3<Double>
     @State private var changedAt = Date.distantPast
-    @State private var hasSeeded = false
+    @State private var hasSeeded = true
+    @State private var phaseClock = AuraPhaseClock()
 
     private static let transitionDuration: TimeInterval = 1.2
+
+    init(
+        thermal: Double,
+        clarity: Double,
+        vitality: Double,
+        state: AuraFieldState,
+        neutralPreset: AuraNeutralPalettePreset = .moonPearl,
+        isLightBackdrop: Bool = false
+    ) {
+        self.thermal = thermal
+        self.clarity = clarity
+        self.vitality = vitality
+        self.state = state
+        self.neutralPreset = neutralPreset
+        self.isLightBackdrop = isLightBackdrop
+        let initial = SIMD3(thermal, clarity, vitality)
+        _fromValues = State(initialValue: initial)
+        _toValues = State(initialValue: initial)
+    }
 
     private var target: SIMD3<Double> {
         SIMD3(thermal, clarity, vitality)
@@ -159,7 +292,19 @@ struct AuraFieldView: View {
                     x: state.orbCenter.x - origin.x,
                     y: state.orbCenter.y - origin.y
                 )
-                let time = Float(now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600))
+                let phase = phaseClock.advance(
+                    to: now,
+                    clarity: values.y,
+                    vitality: values.z,
+                    flowSpeedRange: 0.14...0.34,
+                    periodBase: 7.4,
+                    periodSpan: 3.0,
+                    targetCenter: center,
+                    targetRadius: state.orbRadius,
+                    hasAnchoredFrame: state.hasAnchoredFrame,
+                    smoothFrameTransitions: state.smoothFrameTransitions,
+                    isPaused: isPaused
+                )
                 let tapAge = Float(min(10, max(0, now.timeIntervalSince(state.tapDate))))
 
                 Rectangle()
@@ -167,12 +312,14 @@ struct AuraFieldView: View {
                     .colorEffect(
                         ShaderLibrary.auraField(
                             .float2(geo.size),
-                            .float(time),
+                            .float(phase.elapsed),
+                            .float(phase.driftY),
+                            .float(phase.breathPhase),
                             .float(Float(values.x)),
                             .float(Float(values.y)),
                             .float(Float(values.z)),
-                            .float2(center),
-                            .float(Float(state.orbRadius)),
+                            .float2(phase.center),
+                            .float(Float(phase.radius)),
                             .float(Float(state.settle)),
                             .float(tapAge),
                             .float(Float(neutralPreset.rawValue)),
@@ -266,12 +413,30 @@ struct AuraDiffusedMistView: View {
 
     @State private var isVisible = true
     @State private var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-    @State private var fromValues = SIMD3<Double>(0, 0.7, 0.72)
-    @State private var toValues = SIMD3<Double>(0, 0.7, 0.72)
+    @State private var fromValues: SIMD3<Double>
+    @State private var toValues: SIMD3<Double>
     @State private var changedAt = Date.distantPast
-    @State private var hasSeeded = false
+    @State private var hasSeeded = true
+    @State private var phaseClock = AuraPhaseClock()
 
     private static let transitionDuration: TimeInterval = 1.2
+
+    init(
+        thermal: Double,
+        clarity: Double,
+        vitality: Double,
+        state: AuraFieldState,
+        coreStyle: AuraDiffusedCoreStyle = .morningAmber
+    ) {
+        self.thermal = thermal
+        self.clarity = clarity
+        self.vitality = vitality
+        self.state = state
+        self.coreStyle = coreStyle
+        let initial = SIMD3(thermal, clarity, vitality)
+        _fromValues = State(initialValue: initial)
+        _toValues = State(initialValue: initial)
+    }
 
     private var target: SIMD3<Double> {
         SIMD3(thermal, clarity, vitality)
@@ -295,7 +460,19 @@ struct AuraDiffusedMistView: View {
                     x: state.orbCenter.x - origin.x,
                     y: state.orbCenter.y - origin.y
                 )
-                let time = Float(now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600))
+                let phase = phaseClock.advance(
+                    to: now,
+                    clarity: values.y,
+                    vitality: values.z,
+                    flowSpeedRange: 0.08...0.28,
+                    periodBase: 7.8,
+                    periodSpan: 3.2,
+                    targetCenter: center,
+                    targetRadius: state.orbRadius,
+                    hasAnchoredFrame: state.hasAnchoredFrame,
+                    smoothFrameTransitions: state.smoothFrameTransitions,
+                    isPaused: isPaused
+                )
                 let tapAge = Float(min(10, max(0, now.timeIntervalSince(state.tapDate))))
 
                 Rectangle()
@@ -303,12 +480,14 @@ struct AuraDiffusedMistView: View {
                     .colorEffect(
                         ShaderLibrary.auraDiffusedMist(
                             .float2(geo.size),
-                            .float(time),
+                            .float(phase.elapsed),
+                            .float(phase.driftY),
+                            .float(phase.breathPhase),
                             .float(Float(values.x)),
                             .float(Float(values.y)),
                             .float(Float(values.z)),
-                            .float2(center),
-                            .float(Float(state.orbRadius)),
+                            .float2(phase.center),
+                            .float(Float(phase.radius)),
                             .float(Float(state.settle)),
                             .float(tapAge),
                             .float(Float(coreStyle.rawValue))

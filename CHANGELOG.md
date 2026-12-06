@@ -6,6 +6,20 @@
 
 ## [Unreleased] - develop
 
+### Added & Changed (冷启动过渡、无边界云纸卡片与首页「此刻」极简重构)
+- 为 [`OnboardingFlowView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Onboarding/OnboardingFlowView.swift) 新增「静谧序幕屏」呼吸开场与两段式平滑入场编排（先柔和退场序幕文案，再于 `AuraFieldState.smoothFrameTransitions` + `AuraPhaseClock` 阻尼过渡下由下向上顺滑推入第 1 屏）；Onboarding 各步卡片贴齐底部并按屏幕比例自适应限高，超出高度时增加可见滚动条、柔和渐隐底边与「上滑查看更多」轻提示；进入首页前统一收隐全部 Onboarding 引导字样至纯呼吸气韵，再由 [`ContentView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/App/ContentView.swift)、[`AuraOrbStageView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/AuraOrbStageView.swift) 与 [`TodayTimelineView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/TodayTimelineView.swift) 在完成初始天气/步数同步后再按气韵状态语 → 「此刻适合」浮笺与底部输入条的节奏错落淡入（同步跳过 Onboarding 刚拉取过的新鲜天气重复请求）。
+- 升级共享卡片材质 `auraFrostedCard`（[`AuraOrbStageView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/AuraOrbStageView.swift)）：彻底删除四周硬边框，改用 `.ultraThinMaterial` + 极淡乳白柔光与微弱扩散阴影的「无边界云纸悬浮」质感（同步统一至 Onboarding 卡片与首页浮胶囊）。
+- 重构 [`NowFocusCardView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/NowFocusCardView.swift)：进首页默认收起为单句「此刻适合」浮笺；点击后平滑展开，去掉彩色分类徽章与二次折叠，仅保留白话做法、1 句因果与轻操作。
+- 改版 [`TodayTimelineView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/TodayTimelineView.swift) 底部入口为无边框柔雾「轻输入胶囊」（`想吃点啥，或记一下此刻状态…`），并同步去掉顶部胶囊描边与底部遮罩；落盘 [`docs/03-home-today.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/03-home-today.md) 并更新 [`docs/02-onboarding.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/02-onboarding.md)。
+
+### Added & Changed (极简 3 屏动态气韵 Onboarding 重构)
+- 落盘 [`docs/02-onboarding.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/02-onboarding.md) 规范文档：确立「仅问测不到但定底色 + 不问会踩雷」的准入铁律，并将身高体重、性别年龄、舌象/报告、通知与 API Key 等重配置项统一移出首次进入流程。
+- 彻底重构 [`OnboardingFlowView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Onboarding/OnboardingFlowView.swift) 为 30–45 秒极简 3 屏体验：
+  - 全程底层实时运行晴空漫散气韵场（`AuraDiffusedMistView`），第 1 屏点选怕冷怕热/清快发沉/精力底气时，背后天色、云雾与重心当场实时共振变化（零中医术语）；
+  - 第 2 屏集中收口临床安全闸门、绝对忌口与就餐场景（点外卖 / 公司食堂 / 自己做饭，均支持快速跳过）；
+  - 第 3 屏轻授权天气定位与本机 `CoreMotion` 步数感知，取消旧版初诊报告页，点击「看看此刻的气韵」直达首页；
+  - 统一 3 屏字体层级、胶囊选项样式与水墨主色，同步引入 `AuraPhaseClock` 连续相位积分消除清沉/蓄能切换时的 Shader 加速跳变。
+
 ### Changed (晴空昼光无边界漫散气韵场与天色色彩哲学)
 - 新增 `auraDiffusedMist`（[`AuraField.metal`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Theme/AuraField.metal)）与 `AuraDiffusedMistView`（[`AuraFieldView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/AuraFieldView.swift)）：彻底去除硬球壳与棱角，落地「晴空昼光 + 无边界柔光气核 + 宽幅漫散柔雾」；建立无评判、无病态暗示的天色气象体系（`偏寒` 暮山蓝紫/鸢尾紫 ↔ `平和` 晴空晨光暖玉 ↔ `偏热` 晚霞蜜杏橘；`发沉` 通过重心明显下坠 + 江南烟雨薄阴 + 厚云纱裹光 + 慢流速清晰呈现）。
 - 切换 [`TodayTimelineView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/TodayTimelineView.swift) 与 [`AuraOrbStageView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/AuraOrbStageView.swift) 正式首页至晴空昼光漫散气韵场与浅色磨砂卡片/TabBar，保留 [`AuraOrbPaletteGalleryView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Debug/AuraOrbPaletteGalleryView.swift) 调试台用于 `#if DEBUG` 实时调参；同步更新 [`docs/01-aura-orb.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/01-aura-orb.md) 规范文档。

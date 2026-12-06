@@ -6,6 +6,10 @@
 
 ## [Unreleased] - develop
 
+### Changed (晴空昼光无边界漫散气韵场与天色色彩哲学)
+- 新增 `auraDiffusedMist`（[`AuraField.metal`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Theme/AuraField.metal)）与 `AuraDiffusedMistView`（[`AuraFieldView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/AuraFieldView.swift)）：彻底去除硬球壳与棱角，落地「晴空昼光 + 无边界柔光气核 + 宽幅漫散柔雾」；建立无评判、无病态暗示的天色气象体系（`偏寒` 暮山蓝紫/鸢尾紫 ↔ `平和` 晴空晨光暖玉 ↔ `偏热` 晚霞蜜杏橘；`发沉` 通过重心明显下坠 + 江南烟雨薄阴 + 厚云纱裹光 + 慢流速清晰呈现）。
+- 切换 [`TodayTimelineView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/TodayTimelineView.swift) 与 [`AuraOrbStageView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/AuraOrbStageView.swift) 正式首页至晴空昼光漫散气韵场与浅色磨砂卡片/TabBar，保留 [`AuraOrbPaletteGalleryView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Debug/AuraOrbPaletteGalleryView.swift) 调试台用于 `#if DEBUG` 实时调参；同步更新 [`docs/01-aura-orb.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/01-aura-orb.md) 规范文档。
+
 ### Added (产品宪章文档、三维物理气韵球与无手表被动感知)
 - 在项目根目录新建 `docs/` 设计文档体系，落盘 [`00-core-principles.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/00-core-principles.md)（确立动态平衡产品定义与五大原则）与 [`01-aura-orb.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/01-aura-orb.md)（锁定 `寒↔热`、`清透↔发沉`、`蓄能↔饱满` 三轴推算与「玉质内核 + 水墨雾气外晕」视觉规范）。
 - 新增 [`MotionActivityContextService.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/Context/MotionActivityContextService.swift)：基于 iPhone 本机 `CoreMotion` (`CMPedometer`) 被动感知白天连续久坐时长、近 2.5 小时步行疏通与今日累计步数负荷（无需 Apple Watch / HealthKit），并在 `project.pbxproj` 补齐 `NSMotionUsageDescription`。

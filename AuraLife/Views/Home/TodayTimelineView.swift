@@ -75,7 +75,7 @@ struct TodayTimelineView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            AuraFieldPalette.inkBackground.ignoresSafeArea()
+            AuraFieldPalette.daylightBackground.ignoresSafeArea()
 
             if let snapshot = todaySnapshot {
                 let vibe = AuraBalanceEngine.computeVibeSnapshot(
@@ -86,8 +86,8 @@ struct TodayTimelineView: View {
                 )
                 let microAction = resolvedMicroAction(for: vibe, snapshot: snapshot)
 
-                // 固定的全屏气韵场：通透黑玻璃球 + 气韵烟（不随内容滚动）
-                AuraFieldView(
+                // 固定的全屏晴空漫散气韵场：无边界柔光气核 + 宽幅流动柔雾（不随内容滚动）
+                AuraDiffusedMistView(
                     thermal: vibe.thermal,
                     clarity: vibe.clarity,
                     vitality: vibe.vitality,
@@ -409,11 +409,11 @@ struct TodayTimelineView: View {
         } message: {
             Text(errorAlertMessage ?? "")
         }
-        // 首页统一深色（docs/01-aura-orb.md §3.1）
-        .environment(\.colorScheme, .dark)
-        .toolbarColorScheme(.dark, for: .tabBar)
+        // 首页采用明亮中立的晴空昼光基调（docs/01-aura-orb.md §3.1）
+        .environment(\.colorScheme, .light)
+        .toolbarColorScheme(.light, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
-        .toolbarBackground(AuraFieldPalette.inkBackground.opacity(0.92), for: .tabBar)
+        .toolbarBackground(AuraFieldPalette.daylightBackground.opacity(0.88), for: .tabBar)
     }
 
     // MARK: - Minimal Top Header, Micro-Action & Bottom Balance Entry
@@ -495,9 +495,9 @@ struct TodayTimelineView: View {
         .background(
             LinearGradient(
                 colors: [
-                    AuraFieldPalette.inkBackground.opacity(0),
-                    AuraFieldPalette.inkBackground.opacity(0.9),
-                    AuraFieldPalette.inkBackground
+                    AuraFieldPalette.daylightBackground.opacity(0),
+                    AuraFieldPalette.daylightBackground.opacity(0.88),
+                    AuraFieldPalette.daylightBackground
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -1268,13 +1268,7 @@ struct TodayTimelineView: View {
     }
 }
 
-#Preview("浅色模式") {
+#Preview("首页 · 晴空昼光") {
     TodayTimelineView()
         .modelContainer(PreviewSupport.makeContainer())
-}
-
-#Preview("深色模式") {
-    TodayTimelineView()
-        .modelContainer(PreviewSupport.makeContainer())
-        .preferredColorScheme(.dark)
 }

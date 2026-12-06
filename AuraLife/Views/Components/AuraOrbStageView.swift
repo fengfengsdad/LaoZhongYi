@@ -8,8 +8,8 @@ struct AuraOrbStageView: View {
 
     @State private var showAttribution: Bool = false
 
-    private var smokeTint: Color {
-        AuraFieldPalette.smokeColor(thermal: vibe.thermal)
+    private var auraTint: Color {
+        AuraFieldPalette.daylightAccentColor(thermal: vibe.thermal)
     }
 
     var body: some View {
@@ -47,14 +47,14 @@ struct AuraOrbStageView: View {
                     HStack(spacing: 5) {
                         if let activeEvent = vibe.activeEventLabel {
                             Circle()
-                                .fill(smokeTint)
+                                .fill(auraTint)
                                 .frame(width: 5, height: 5)
                             Text(activeEvent)
                                 .foregroundStyle(AuraTheme.secondaryText)
                             Text("·")
                                 .foregroundStyle(AuraTheme.secondaryText.opacity(0.5))
                         }
-                        Text(showAttribution ? "收起" : "轻点光球看原因")
+                        Text(showAttribution ? "收起" : "轻点气韵看原因")
                             .foregroundStyle(AuraTheme.secondaryText.opacity(0.82))
                         Image(systemName: showAttribution ? "chevron.up" : "chevron.down")
                             .font(.system(size: 9, weight: .semibold))
@@ -87,7 +87,7 @@ struct AuraOrbStageView: View {
     private var attributionPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                stateWordPill(dimension: "寒热", value: vibe.thermalStateWord, tint: smokeTint)
+                stateWordPill(dimension: "寒热", value: vibe.thermalStateWord, tint: auraTint)
                 stateWordPill(dimension: "通畅", value: vibe.clarityStateWord, tint: vibe.clarity <= 0.45 ? AuraTheme.inkSlate : AuraTheme.sageGreen)
                 stateWordPill(dimension: "气力", value: vibe.vitalityStateWord, tint: vibe.vitality <= 0.45 ? AuraTheme.inkSlate : AuraTheme.warmGinger)
             }
@@ -146,12 +146,12 @@ struct AuraOrbStageView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 7)
-        .background(Color.white.opacity(0.06), in: Capsule())
+        .background(AuraTheme.subtleSurface.opacity(0.76), in: Capsule())
     }
 
     private func tint(for dimension: AuraDimension) -> Color {
         switch dimension {
-        case .thermal: return smokeTint
+        case .thermal: return auraTint
         case .clarity: return AuraTheme.inkSlate
         case .vitality: return AuraTheme.sageGreen
         }
@@ -159,14 +159,14 @@ struct AuraOrbStageView: View {
 }
 
 extension View {
-    /// 深色半透明磨砂卡片：背后的气韵烟会被模糊、压暗，保证文字可读。
+    /// 半透明磨砂卡片：背景晴空云雾流过卡片后方时会被柔化，保证文字清晰耐读。
     func auraFrostedCard(cornerRadius: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return self
             .background {
                 shape
                     .fill(.ultraThinMaterial)
-                    .overlay(shape.fill(AuraTheme.cardSurface.opacity(0.55)))
+                    .overlay(shape.fill(AuraTheme.cardSurface.opacity(0.58)))
             }
             .overlay(shape.stroke(AuraTheme.hairline, lineWidth: 1))
     }
@@ -180,8 +180,8 @@ private struct AuraOrbPreviewHarness: View {
 
     var body: some View {
         ZStack {
-            AuraTheme.canvasBackground.ignoresSafeArea()
-            AuraFieldView(
+            AuraFieldPalette.daylightBackground.ignoresSafeArea()
+            AuraDiffusedMistView(
                 thermal: vibe.thermal,
                 clarity: vibe.clarity,
                 vitality: vibe.vitality,
@@ -203,7 +203,7 @@ private struct AuraOrbPreviewHarness: View {
                 .padding(.top, 20)
             }
         }
-        .environment(\.colorScheme, .dark)
+        .environment(\.colorScheme, .light)
     }
 }
 

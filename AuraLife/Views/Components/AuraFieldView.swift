@@ -72,8 +72,26 @@ enum AuraNeutralPalettePreset: Int, CaseIterable, Identifiable, Sendable {
 }
 
 enum AuraFieldPalette {
-    /// 与 AuraField.metal 中平和天幕基色一致的深暗岩底色。
+    /// 与 AuraField.metal 中平和晴空底色一致的晨光暖米白。
+    static let daylightBackground = Color(red: 0.972, green: 0.955, blue: 0.918)
+
+    /// 与 AuraField.metal 中深色天幕基色一致的深暗岩底色（供 Debug 对比模式使用）。
     static let inkBackground = Color(red: 0.095, green: 0.092, blue: 0.088)
+
+    /// 与晴空无边界柔光雾（auraDiffusedMist）一致的界面点缀色：暮山蓝紫 ↔ 晨光暖玉 ↔ 晚霞蜜杏。
+    static func daylightAccentColor(thermal: Double) -> Color {
+        let cold = (0.470, 0.455, 0.780)
+        let neutral = (0.855, 0.655, 0.370)
+        let warm = (0.880, 0.495, 0.255)
+        let t = min(1, max(-1, thermal))
+        let b = t < 0 ? cold : warm
+        let k = abs(t)
+        return Color(
+            red: neutral.0 + (b.0 - neutral.0) * k,
+            green: neutral.1 + (b.1 - neutral.1) * k,
+            blue: neutral.2 + (b.2 - neutral.2) * k
+        )
+    }
 
     /// 与 AuraField.metal 中 smokeColor 一致的色相锚点（默认：霜蓝 ↔ 月白珍珠 ↔ 琥珀金）。
     static func smokeColor(thermal: Double, preset: AuraNeutralPalettePreset = .moonPearl) -> Color {
@@ -105,6 +123,7 @@ struct AuraFieldView: View {
     let vitality: Double
     let state: AuraFieldState
     var neutralPreset: AuraNeutralPalettePreset = .moonPearl
+    var isLightBackdrop: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -156,7 +175,143 @@ struct AuraFieldView: View {
                             .float(Float(state.orbRadius)),
                             .float(Float(state.settle)),
                             .float(tapAge),
-                            .float(Float(neutralPreset.rawValue))
+                            .float(Float(neutralPreset.rawValue)),
+                            .float(isLightBackdrop ? 1.0 : 0.0)
+                        )
+                    )
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            isVisible = true
+            if !hasSeeded {
+                fromValues = target
+                toValues = target
+                hasSeeded = true
+            }
+        }
+        .onDisappear {
+            isVisible = false
+        }
+        .onChange(of: target) { _, newValue in
+            if reduceMotion {
+                fromValues = newValue
+                toValues = newValue
+            } else {
+                fromValues = interpolatedValues(at: .now)
+                toValues = newValue
+                changedAt = .now
+            }
+        }
+        .onReceive(
+            NotificationCenter.default
+                .publisher(for: Notification.Name.NSProcessInfoPowerStateDidChange)
+                .receive(on: DispatchQueue.main)
+        ) { _ in
+            isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+    }
+
+    private func interpolatedValues(at date: Date) -> SIMD3<Double> {
+        let raw = min(1, max(0, date.timeIntervalSince(changedAt) / Self.transitionDuration))
+        let eased = raw * raw * (3 - 2 * raw)
+        return fromValues + (toValues - fromValues) * eased
+    }
+}
+
+/// 方案 C 光核色调选项（用于晴空昼光无边界漫散射气韵）。
+enum AuraDiffusedCoreStyle: Int, CaseIterable, Identifiable, Sendable {
+    case morningAmber = 0
+    case moonlitPearl = 1
+    case skyCeladon = 2
+
+    var id: Int { rawValue }
+
+    var shortName: String {
+        switch self {
+        case .morningAmber: return "晨光暖玉"
+        case .moonlitPearl: return "月白晴岚"
+        case .skyCeladon: return "晴空微青"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .morningAmber: return "概念图 C · 晴空薄云藏暖阳，最温暖积极"
+        case .moonlitPearl: return "极简中立 · 晴空月白漫散柔光"
+        case .skyCeladon: return "东方清雅 · 晴空淡青玉柔光"
+        }
+    }
+
+    var swatchColor: Color {
+        switch self {
+        case .morningAmber: return Color(red: 0.992, green: 0.835, blue: 0.610)
+        case .moonlitPearl: return Color(red: 0.945, green: 0.935, blue: 0.900)
+        case .skyCeladon: return Color(red: 0.720, green: 0.880, blue: 0.855)
+        }
+    }
+}
+
+/// 方案 C 全屏气韵场：晴空昼光背景 + 无棱角柔光气核 + 宽幅漫散柔雾（Metal shader）。
+struct AuraDiffusedMistView: View {
+    let thermal: Double
+    let clarity: Double
+    let vitality: Double
+    let state: AuraFieldState
+    var coreStyle: AuraDiffusedCoreStyle = .morningAmber
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    @State private var isVisible = true
+    @State private var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @State private var fromValues = SIMD3<Double>(0, 0.7, 0.72)
+    @State private var toValues = SIMD3<Double>(0, 0.7, 0.72)
+    @State private var changedAt = Date.distantPast
+    @State private var hasSeeded = false
+
+    private static let transitionDuration: TimeInterval = 1.2
+
+    private var target: SIMD3<Double> {
+        SIMD3(thermal, clarity, vitality)
+    }
+
+    private var isPaused: Bool {
+        reduceMotion || scenePhase != .active || !isVisible
+    }
+
+    private var frameInterval: TimeInterval {
+        isLowPower ? 1.0 / 30.0 : 1.0 / 60.0
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            TimelineView(.animation(minimumInterval: frameInterval, paused: isPaused)) { context in
+                let now = context.date
+                let values = interpolatedValues(at: now)
+                let origin = geo.frame(in: .global).origin
+                let center = CGPoint(
+                    x: state.orbCenter.x - origin.x,
+                    y: state.orbCenter.y - origin.y
+                )
+                let time = Float(now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3600))
+                let tapAge = Float(min(10, max(0, now.timeIntervalSince(state.tapDate))))
+
+                Rectangle()
+                    .fill(Color(red: 0.972, green: 0.955, blue: 0.918))
+                    .colorEffect(
+                        ShaderLibrary.auraDiffusedMist(
+                            .float2(geo.size),
+                            .float(time),
+                            .float(Float(values.x)),
+                            .float(Float(values.y)),
+                            .float(Float(values.z)),
+                            .float2(center),
+                            .float(Float(state.orbRadius)),
+                            .float(Float(state.settle)),
+                            .float(tapAge),
+                            .float(Float(coreStyle.rawValue))
                         )
                     )
             }

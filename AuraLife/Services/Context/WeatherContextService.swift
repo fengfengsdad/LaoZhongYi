@@ -29,6 +29,16 @@ final class WeatherContextService: NSObject, CLLocationManagerDelegate {
         locationManager.desiredAccuracy = kCLLocationAccuracyKilometer
     }
 
+    var isLocationAuthorized: Bool {
+        let status = locationManager.authorizationStatus
+        return status == .authorizedWhenInUse || status == .authorizedAlways
+    }
+
+    var isLocationDenied: Bool {
+        let status = locationManager.authorizationStatus
+        return status == .denied || status == .restricted
+    }
+
     var authorizationStatusDescription: String {
         switch locationManager.authorizationStatus {
         case .notDetermined:

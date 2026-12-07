@@ -6,6 +6,10 @@
 
 ## [Unreleased] - develop
 
+### Changed (重构「今日天时手札」并精简「我的」页位置感知)
+- 重构 [`ContextEnvironmentSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/ContextEnvironmentSheet.swift) 为极轻单屏「今日天时手札」（仅由首页「此刻」左上角天时抬头展开）：移除开发测试期 4 城模拟预设、数据源标签、`hPa` 裸气压数字、硬编码「是否适宜室外游泳」以及拆分的双按钮，真正交叉用户体质底色（`UserConstitutionProfile`）与实时体感温湿度生成两句白话顺时建议，并配气候校准后的节气小语与底部一行极轻定位刷新/授权引导。
+- 简化 [`ProfileAndSettingsView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/ProfileAndSettingsView.swift)、[`TodayTimelineView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/TodayTimelineView.swift)、[`MainTabView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/MainTabView.swift) 与 [`WeatherContextService.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/Context/WeatherContextService.swift)：「我的」页将原「天气与节气感知」弹窗收口为纯粹的「位置自动感知」权限状态与一键同步；首页手札内点击刷新自动同步天气并静默微调未完成安排，无需二次手动重排；同步更新 [`docs/03-home-today.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/03-home-today.md) 与 [`docs/05-profile-and-settings.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/05-profile-and-settings.md)。
+
 ### Changed (全量二级抽屉与组件风格打通 · 晴空透雾宣纸统一体系)
 - 统一底栏与首页提示组件至墨炭与无边界宣纸风格：调整 [`MainTabView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/MainTabView.swift) `.tint` 为墨炭色；将 [`TodayTimelineView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/TodayTimelineView.swift) 晨间温差提示条与加载指示器，以及 [`PhaseFollowUpBannerCard.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/PhaseFollowUpBannerCard.swift) 重构为 `auraEditorialNote` 无框宣纸手札与柔和口语文案。
 - 重构全部 9 个活跃二级抽屉为同源透雾宣纸抽屉（移除 `NavigationStack`、`AuraTheme.canvasBackground` 不透明底色、`AuraTheme.hairline` 硬边框与大绿/橙色按钮，统一右上角 `✕` 圆钮与墨炭胶囊，适度长度抽屉锁定单档自适应高度彻底消除上拉空白）：

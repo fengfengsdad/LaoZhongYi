@@ -9,12 +9,10 @@ struct MainTabView: View {
     }
 
     @State private var selectedTab: Tab = .today
-    @State private var weatherAdaptTriggerID: UUID?
 
     var body: some View {
         TabView(selection: $selectedTab) {
             TodayTimelineView(
-                weatherAdaptTriggerID: weatherAdaptTriggerID,
                 onNavigateToCareTab: {
                     selectedTab = .care
                 }
@@ -30,16 +28,11 @@ struct MainTabView: View {
                 }
                 .tag(Tab.care)
 
-            ProfileAndSettingsView(
-                onNavigateToTodayAndAdaptWeather: {
-                    weatherAdaptTriggerID = UUID()
-                    selectedTab = .today
+            ProfileAndSettingsView()
+                .tabItem {
+                    Label("我的", systemImage: "person.crop.circle")
                 }
-            )
-            .tabItem {
-                Label("我的", systemImage: "person.crop.circle")
-            }
-            .tag(Tab.profile)
+                .tag(Tab.profile)
         }
         .tint(AuraTheme.primaryText.opacity(0.86))
     }

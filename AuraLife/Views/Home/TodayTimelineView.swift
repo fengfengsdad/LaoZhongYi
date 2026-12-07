@@ -4,7 +4,6 @@ import SwiftUI
 import UIKit
 
 struct TodayTimelineView: View {
-    var weatherAdaptTriggerID: UUID? = nil
     var onNavigateToCareTab: (() -> Void)? = nil
 
     @AppStorage("auralife.feature.phaseFollowUpEnabled") private var isPhaseFollowUpEnabled: Bool = false
@@ -296,13 +295,6 @@ struct TodayTimelineView: View {
                 await performDailyRolloverAndSync(fetchWeather: true)
             }
         }
-        .onChange(of: weatherAdaptTriggerID) { _, newValue in
-            guard newValue != nil, let snapshot = todaySnapshot else { return }
-            selectedDayIndex = 0
-            Task {
-                await triggerWeatherAdaptation(for: snapshot)
-            }
-        }
         .onReceive(NotificationCenter.default.publisher(for: .auraLifeCompleteCardFromNotification)) { notification in
             guard let cardID = notification.userInfo?["cardID"] as? UUID else { return }
             markCardCompletedFromNotification(cardID)
@@ -460,12 +452,7 @@ struct TodayTimelineView: View {
                     snapshot: snapshot,
                     profile: activeProfile,
                     onRefreshWeather: {
-                        await refreshWeatherContext()
-                    },
-                    onApplyWeatherToPlan: {
-                        Task {
-                            await triggerWeatherAdaptation(for: snapshot)
-                        }
+                        await refreshWeatherAndAdaptQuietly(for: snapshot)
                     }
                 )
             }
@@ -813,9 +800,32 @@ struct TodayTimelineView: View {
         }
     }
 
-    private func triggerWeatherAdaptation(for snapshot: DailyContextSnapshot) async {
-        let weatherInput = "请结合当前\(snapshot.city) \(Int(snapshot.weatherTempC.rounded()))°C \(snapshot.weatherCondition)（湿度\(Int(snapshot.weatherHumidity.rounded()))%、风速\(Int(snapshot.weatherWindSpeedKmh.rounded()))km/h）与\(snapshot.resolvedSolarTerm.name)节气，评估并调整今日运动与饮食计划"
-        await submitCheckIn(overrideInput: weatherInput)
+    private func refreshWeatherAndAdaptQuietly(for snapshot: DailyContextSnapshot) async -> String? {
+        let previousCity = snapshot.city
+        let previousTempC = snapshot.weatherTempC
+        let previousCondition = snapshot.weatherCondition
+
+        guard await refreshWeatherContext() != nil else {
+            return nil
+        }
+
+        let shiftNotice = RegimenCoordinator.evaluateMorningWeatherShift(
+            todaySnapshot: snapshot,
+            previousTempC: previousTempC,
+            previousCondition: previousCondition,
+            profile: activeProfile,
+            in: modelContext
+        )
+
+        let tempText = "\(Int(snapshot.weatherTempC.rounded()))°C"
+        if shiftNotice != nil {
+            _ = await syncGentleNotifications()
+            return "已同步 \(snapshot.city) \(tempText) \(snapshot.weatherCondition)，并顺手微调今日参考"
+        }
+        if previousCity != snapshot.city {
+            return "已切换至 \(snapshot.city) \(tempText) \(snapshot.weatherCondition)"
+        }
+        return "已同步 \(snapshot.city) \(tempText) \(snapshot.weatherCondition)"
     }
 
     // MARK: - Smart Submission Routing

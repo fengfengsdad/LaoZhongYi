@@ -1,20 +1,19 @@
 import SwiftData
 import SwiftUI
+import UIKit
 
 /// 「我的」页面（规范见 docs/05-profile-and-settings.md）：
 /// 与「此刻 / 调养」同源的晴空天幕与透雾宣纸手札——展示白话个人底色与约束、感知与深度工具入口、AI 配置，以及重设初始气韵入口。
 struct ProfileAndSettingsView: View {
-    var onNavigateToTodayAndAdaptWeather: (() -> Void)? = nil
-
     @AppStorage("auralife.onboarding.completed") private var hasCompletedOnboarding: Bool = true
     @AppStorage("auralife.feature.phaseFollowUpEnabled") private var isPhaseFollowUpEnabled: Bool = false
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
 
     @Query private var profiles: [UserConstitutionProfile]
     @Query(sort: \DailyContextSnapshot.date, order: .forward) private var snapshots: [DailyContextSnapshot]
 
     @State private var isShowingProfileEditor: Bool = false
-    @State private var isShowingWeatherContext: Bool = false
     @State private var isShowingNotifications: Bool = false
     @State private var isShowingAISettings: Bool = false
     @State private var isShowingAILogs: Bool = false
@@ -22,6 +21,9 @@ struct ProfileAndSettingsView: View {
     @State private var isShowingTongueCapture: Bool = false
     @State private var isAILiveConfigured: Bool = AIConfiguration.load().hasValidKey
     @State private var isNotificationsEnabled: Bool = NotificationPreferences.load().isEnabled
+    @State private var isLocationAuthorized: Bool = WeatherContextService.shared.isLocationAuthorized
+    @State private var isLocationDenied: Bool = WeatherContextService.shared.isLocationDenied
+    @State private var isSyncingLocation: Bool = false
     @State private var toastMessage: String?
 
     private var activeProfile: UserConstitutionProfile? {
@@ -77,6 +79,11 @@ struct ProfileAndSettingsView: View {
         .onAppear {
             isAILiveConfigured = AIConfiguration.load().hasValidKey
             isNotificationsEnabled = NotificationPreferences.load().isEnabled
+            syncLocationState()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active else { return }
+            syncLocationState()
         }
         .sheet(isPresented: $isShowingProfileEditor) {
             if let profile = activeProfile {
@@ -93,20 +100,6 @@ struct ProfileAndSettingsView: View {
                         showToast(refreshed > 0 ? "已按最新约束刷新 \(refreshed) 项今日安排" : "已保存最新底色与约束")
                     }
                 }
-            }
-        }
-        .sheet(isPresented: $isShowingWeatherContext) {
-            if let snapshot = todaySnapshot {
-                ContextEnvironmentSheet(
-                    snapshot: snapshot,
-                    profile: activeProfile,
-                    onRefreshWeather: {
-                        await refreshWeather()
-                    },
-                    onApplyWeatherToPlan: {
-                        onNavigateToTodayAndAdaptWeather?()
-                    }
-                )
             }
         }
         .sheet(isPresented: $isShowingNotifications) {
@@ -300,13 +293,11 @@ struct ProfileAndSettingsView: View {
                 .padding(.bottom, 10)
 
             editorialRowButton(
-                icon: "cloud.sun",
-                title: "天气与节气感知",
-                subtitle: todaySnapshot.map {
-                    "\($0.city) \(Int($0.weatherTempC.rounded()))°C \($0.weatherCondition) · \($0.resolvedSolarTerm.name)"
-                } ?? "同步当地实时气象"
+                icon: isLocationDenied ? "location.slash" : "location",
+                title: "位置自动感知",
+                subtitle: locationRowSubtitle
             ) {
-                isShowingWeatherContext = true
+                handleLocationRowTap()
             }
 
             hairline
@@ -463,18 +454,64 @@ struct ProfileAndSettingsView: View {
         .buttonStyle(.plain)
     }
 
+    private var locationRowSubtitle: String {
+        if isSyncingLocation {
+            return "正在同步所在城市天时…"
+        }
+        if isLocationAuthorized {
+            let city = todaySnapshot?.city ?? "当前位置"
+            return "已开启 · 跟随 \(city) 自动同步天时"
+        }
+        if isLocationDenied {
+            return "未开启 · 前往系统设置允许定位"
+        }
+        return "未授权 · 开启后随所在城市同步天时"
+    }
+
+    private func syncLocationState() {
+        isLocationAuthorized = WeatherContextService.shared.isLocationAuthorized
+        isLocationDenied = WeatherContextService.shared.isLocationDenied
+    }
+
+    private func handleLocationRowTap() {
+        if isLocationDenied {
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url)
+            }
+            return
+        }
+        guard !isSyncingLocation else { return }
+        Task {
+            isSyncingLocation = true
+            defer {
+                isSyncingLocation = false
+                syncLocationState()
+            }
+            if let message = await refreshWeather() {
+                showToast(message)
+            } else {
+                showToast(WeatherContextService.shared.isLocationDenied ? "系统定位未开启，请在设置中允许" : "暂时未能获取实时天气")
+            }
+        }
+    }
+
     private func refreshWeather() async -> String? {
         guard let weather = await WeatherContextService.shared.fetchCurrentWeather() else { return nil }
         for snap in snapshots {
             snap.city = weather.city
             snap.weatherTempC = weather.tempC
+            snap.weatherApparentTempC = weather.apparentTempC
             snap.weatherCondition = weather.condition
             snap.weatherHumidity = weather.humidityPercent
+            snap.weatherDewPointC = weather.dewPointC
+            snap.weatherPressureHpa = weather.pressureHpa
+            snap.weatherTempDelta24hC = weather.tempDelta24hC
             snap.weatherWindSpeedKmh = weather.windSpeedKmh
             snap.weatherSource = weather.source
+            snap.solarTermName = SolarTermCalculator.term(for: snap.date).name
         }
         try? modelContext.save()
-        return "已更新 \(weather.city) \(Int(weather.tempC.rounded()))°C \(weather.condition)"
+        return "已同步 \(weather.city) \(Int(weather.tempC.rounded()))°C \(weather.condition)"
     }
 
     private func showToast(_ text: String) {

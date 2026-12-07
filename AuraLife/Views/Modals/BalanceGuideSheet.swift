@@ -7,150 +7,177 @@ struct BalanceGuideSheet: View {
     let onCommitIndulge: () -> Void
     let onChooseAlternative: () -> Void
 
+    @State private var measuredContentHeight: CGFloat = 390
+    @State private var measuredFooterHeight: CGFloat = 128
+
+    private var fittedDetentHeight: CGFloat {
+        min(max(measuredContentHeight + measuredFooterHeight + 18, 380), 640)
+    }
+
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    // 1. 零说教底气回应
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 18) {
+                // 1. 顶部极简开场（无系统导航栏，去绿胶囊）
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center) {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(AuraTheme.primaryText.opacity(0.35))
+                                .frame(width: 5, height: 5)
                             Text(guide.verdictBadge)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(AuraTheme.sageGreen)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 5)
-                                .background(AuraTheme.sageGreen.opacity(0.13), in: Capsule())
-
-                            Spacer()
-
-                            Text(guide.source.rawValue)
-                                .font(.caption2)
+                                .font(.system(size: 12, weight: .regular))
+                                .tracking(0.6)
                                 .foregroundStyle(AuraTheme.secondaryText)
                         }
 
-                        Text("「\(guide.userInput)」")
-                            .font(.subheadline)
-                            .foregroundStyle(AuraTheme.secondaryText)
+                        Spacer()
 
-                        Text(guide.empathyHeadline)
-                            .font(.system(.title3, design: .serif, weight: .semibold))
-                            .foregroundStyle(AuraTheme.primaryText)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Button {
+                            HapticFeedback.impact(.light)
+                            dismiss()
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(AuraTheme.secondaryText)
+                                .frame(width: 26, height: 26)
+                                .background(Color.white.opacity(0.55), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("关闭")
                     }
-                    .padding(16)
-                    .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
 
-                    // 2. 这样点最舒服
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label("这样点单最舒服", systemImage: "bag.fill")
-                            .font(.headline)
-                            .foregroundStyle(AuraTheme.primaryText)
+                    Text("「\(guide.userInput)」")
+                        .font(.system(size: 12.5, weight: .regular))
+                        .foregroundStyle(AuraTheme.secondaryText.opacity(0.85))
 
+                    Text(guide.empathyHeadline)
+                        .font(.system(size: 18, weight: .medium, design: .serif))
+                        .foregroundStyle(AuraTheme.primaryText)
+                        .lineSpacing(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 8)
+
+                // 2. 此刻这样最舒服（透雾宣纸手札，去绿圆数字标）
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("此刻这样最舒服")
+                        .font(.system(size: 12, weight: .regular))
+                        .tracking(1.0)
+                        .foregroundStyle(AuraTheme.secondaryText.opacity(0.85))
+
+                    VStack(alignment: .leading, spacing: 11) {
                         ForEach(Array(guide.orderTips.enumerated()), id: \.offset) { index, tip in
                             HStack(alignment: .top, spacing: 10) {
-                                Text("\(index + 1)")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 20, height: 20)
-                                    .background(AuraTheme.sageGreen, in: Circle())
+                                Text(String(format: "%02d", index + 1))
+                                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(AuraTheme.secondaryText.opacity(0.62))
+                                    .padding(.top, 2)
 
                                 Text(tip)
-                                    .font(.subheadline)
-                                    .foregroundStyle(AuraTheme.primaryText)
+                                    .font(.system(size: 14, weight: .regular))
+                                    .foregroundStyle(AuraTheme.primaryText.opacity(0.86))
+                                    .lineSpacing(3)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
-
-                    // 3. 之后怎么找回平衡
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("之后怎么找回平衡", systemImage: "leaf.fill")
-                            .font(.headline)
-                            .foregroundStyle(AuraTheme.primaryText)
-
-                        Text(guide.counterBalanceTip)
-                            .font(.subheadline)
-                            .foregroundStyle(AuraTheme.primaryText.opacity(0.9))
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        if !guide.dinnerGentleTitle.isEmpty {
-                            HStack(spacing: 6) {
-                                Image(systemName: "arrow.triangle.2.circlepath")
-                                    .font(.caption2)
-                                    .foregroundStyle(AuraTheme.warmGinger)
-                                Text("下一餐可顺手调为：\(guide.dinnerGentleTitle)")
-                                    .font(.caption)
-                                    .foregroundStyle(AuraTheme.secondaryText)
-                            }
-                            .padding(.top, 4)
-                        }
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(AuraTheme.warmGinger.opacity(0.09), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AuraTheme.warmGinger.opacity(0.28), lineWidth: 1))
                 }
-                .padding(16)
-                .padding(.bottom, 24)
-            }
-            .background(AuraTheme.canvasBackground.ignoresSafeArea())
-            .navigationTitle("找回平衡指南")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("先看看") {
-                        dismiss()
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .auraEditorialNote(cornerRadius: 20)
+
+                // 3. 之后怎么找回平衡（极轻同源手札，去橙色边框）
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("之后这样找回")
+                        .font(.system(size: 12, weight: .regular))
+                        .tracking(1.0)
+                        .foregroundStyle(AuraTheme.secondaryText.opacity(0.85))
+
+                    Text(guide.counterBalanceTip)
+                        .font(.system(size: 13.5, weight: .regular))
+                        .foregroundStyle(AuraTheme.primaryText.opacity(0.84))
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if !guide.dinnerGentleTitle.isEmpty {
+                        Text("— 下一餐可顺手换为：\(guide.dinnerGentleTitle)")
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(AuraTheme.secondaryText)
+                            .lineSpacing(2)
+                            .padding(.top, 2)
                     }
-                    .foregroundStyle(AuraTheme.secondaryText)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .auraEditorialNote(cornerRadius: 20)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 18)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { newHeight in
+                if newHeight > 100 {
+                    measuredContentHeight = newHeight
                 }
             }
-            .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 10) {
-                    Button {
-                        HapticFeedback.notify(.success)
-                        onCommitIndulge()
-                        dismiss()
-                    } label: {
-                        Text("就这样，帮我记着找回")
-                            .font(.headline)
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(AuraTheme.sageGreen, in: Capsule())
-                    }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 10) {
+                Button {
+                    HapticFeedback.notify(.success)
+                    onCommitIndulge()
+                    dismiss()
+                } label: {
+                    Text("记下，帮我之后找回")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(AuraTheme.primaryText.opacity(0.88), in: Capsule())
+                }
+                .buttonStyle(.plain)
 
+                if !guide.swapAlternativeTitle.isEmpty {
                     Button {
                         HapticFeedback.impact(.light)
                         onChooseAlternative()
                         dismiss()
                     } label: {
-                        VStack(spacing: 2) {
-                            Text("换个不难受的解馋")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(AuraTheme.primaryText)
-                            Text(guide.swapAlternativeTitle)
-                                .font(.caption2)
-                                .foregroundStyle(AuraTheme.secondaryText)
-                                .lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(AuraTheme.subtleSurface, in: Capsule())
+                        Text("换成更轻的 · \(guide.swapAlternativeTitle)")
+                            .font(.system(size: 13, weight: .regular))
+                            .foregroundStyle(AuraTheme.primaryText.opacity(0.80))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(Color.white.opacity(0.60), in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-                .background(AuraTheme.canvasBackground.opacity(0.96))
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { newHeight in
+                if newHeight > 40 {
+                    measuredFooterHeight = newHeight
+                }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.height(fittedDetentHeight)])
         .presentationDragIndicator(.visible)
+        .presentationCornerRadius(30)
+        .presentationBackground {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color.white.opacity(0.46))
+        }
+        .environment(\.colorScheme, .light)
     }
 }
 
@@ -162,9 +189,12 @@ struct BalanceGuideSheet: View {
         profile: nil,
         snapshot: AISnapshotContext()
     )
-    return BalanceGuideSheet(
-        guide: AuraBalanceEngine.makeResult(from: sample, userInput: "下午想喝奶茶", source: .offlineDemo),
-        onCommitIndulge: {},
-        onChooseAlternative: {}
-    )
+    return ZStack {
+        AuraFieldPalette.daylightBackground.ignoresSafeArea()
+        BalanceGuideSheet(
+            guide: AuraBalanceEngine.makeResult(from: sample, userInput: "下午想喝奶茶", source: .offlineDemo),
+            onCommitIndulge: {},
+            onChooseAlternative: {}
+        )
+    }
 }

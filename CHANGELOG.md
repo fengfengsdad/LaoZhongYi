@@ -6,6 +6,11 @@
 
 ## [Unreleased] - develop
 
+### Changed (云晶球原地 Pop-Up 朦胧浮层与找回指南紧凑贴合)
+- 重构 [`QuickBalanceSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/QuickBalanceSheet.swift) 与 [`TodayTimelineView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/TodayTimelineView.swift)：取消从底部升起的系统 `.sheet`，改为点击右下角云晶球后从右下角锚点（`anchor: .bottomTrailing`）原地弹簧绽放的朦胧悬浮 Pop-Up（同源云晶材质 + 前景微虚化 + 高度紧贴内容零空屏）；顶部一句白话说明让首次用户 1 秒看懂用途，快捷入口重构为分时段「想吃点 / 喝点」与「身体变化与调养」两组无边框轻胶囊，底部统一无边框水墨自由输入槽。
+- 同步重构回执屏 [`BalanceGuideSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/BalanceGuideSheet.swift) 为同源透雾宣纸手札风格，并通过动态内容高度锁定单档自适应高度（移除 `.large` 拖拽档位），彻底消除上拉留出大片空白的问题。
+- 扩充 [`AuraBalanceEngine.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/AuraBalanceEngine.swift) 离线回应覆盖聚餐喝酒、受凉不适、零食与近期顺时调养等新增常用高频场景；同步更新 [`docs/03-home-today.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/03-home-today.md)。
+
 ### Changed (首页「此刻」极简减法、东方宣纸手札重构与右下角云晶球)
 - 精炼 [`AuraBalanceEngine.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Services/AuraBalanceEngine.swift) 全部气韵主文案至 11–13 字短诗句，并在 [`AuraOrbStageView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/AuraOrbStageView.swift) 锁定优雅单行排版，彻底消除最后两字孤立转行；移除「轻点气韵看原因」冗余提示行，改为内嵌句尾微箭头。
 - 重塑气韵归因与找平建议两张展开面板为透雾「东方宣纸手札」（`auraEditorialNote`）：去掉所有内部胶囊、彩色圆底徽章与实心黑按钮，改用杂志级三栏无框排印（仅偏离轴点缀气韵微光点）、单色细线水墨札记、笺末落款因果与低噪纯文字操作，并在 [`TodayTimelineView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/TodayTimelineView.swift) 实现两张手札互斥展开与两拍「先开空间、再原地晕开」无穿帮动效。

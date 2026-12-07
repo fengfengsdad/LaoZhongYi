@@ -677,8 +677,8 @@ enum AuraBalanceEngine {
         let isGreen = allowanceLabel.contains("自在")
         let isPostEvent = input.contains("刚") || input.contains("已经") || input.contains("昨晚") || input.contains("喝了") || input.contains("吃了") || input.contains("吃撑")
 
-        // 场景 1：奶茶 / 果茶 / 甜品 / 咖啡
-        if input.contains("奶茶") || input.contains("果茶") || input.contains("甜") || input.contains("咖啡") || input.contains("拿铁") || input.contains("美式") || input.contains("冰") {
+        // 场景 1：奶茶 / 果茶 / 甜品 / 零食 / 咖啡
+        if input.contains("奶茶") || input.contains("果茶") || input.contains("甜") || input.contains("零食") || input.contains("咖啡") || input.contains("拿铁") || input.contains("美式") || input.contains("冰") {
             if isPostEvent {
                 return AIBalanceGuideResponse(
                     verdictBadge: "喝完拉回 · 零负担",
@@ -739,6 +739,28 @@ enum AuraBalanceEngine {
             )
         }
 
+        // 场景 1.5：聚餐喝酒 / 小酌应酬（优先于通用“聚餐”匹配）
+        if input.contains("喝酒") || input.contains("饮酒") || input.contains("小酌") || input.contains("应酬") {
+            return AIBalanceGuideResponse(
+                verdictBadge: "聚餐护胃 · 少宿醉",
+                empathyHeadline: "场合需要小酌几杯没关系，提前垫好胃、穿插喝温水，明天起来头不沉。",
+                orderTips: [
+                    "第一口酒前先吃点温热主食、豆腐或喝口热汤垫胃，千万别空腹喝",
+                    "每喝两杯酒穿插喝半杯温白水或常温淡茶，帮身体稀释并加速代谢",
+                    "避开冰镇啤酒配太油辣的烤串，同桌优先夹清炒青菜与菌菇"
+                ],
+                counterBalanceTip: "回到家喝一杯温蜂蜜水或温热白水再睡；明早吃碗清淡热粥，气韵很快稳回来。",
+                swapAlternativeTitle: "温热大麦茶或少度微醺慢饮",
+                swapAlternativeDetail: "同样能融入氛围，但护住肠胃且不影响夜里深睡。",
+                dinnerGentleTitle: "次日清淡温热小米粥 + 水煮蛋",
+                dinnerGentleDetail: "酒后次日以温软清淡护胃为主，把湿热和燥意慢慢散出去。",
+                thermalDelta: 0.24,
+                dampnessDelta: 0.26,
+                energyDelta: -0.10,
+                rippleLabel: "聚餐小酌"
+            )
+        }
+
         // 场景 2：火锅 / 烧烤 / 麻辣烫 / 炸鸡 / 聚餐 / 吃撑
         if input.contains("火锅") || input.contains("烧烤") || input.contains("麻辣") || input.contains("炸鸡") || input.contains("烤肉") || input.contains("聚餐") || input.contains("吃多了") || input.contains("吃撑") || input.contains("夜宵") || input.contains("宵夜") {
             if isPostEvent {
@@ -791,6 +813,54 @@ enum AuraBalanceEngine {
                 dampnessDelta: 0.30,
                 energyDelta: 0.02,
                 rippleLabel: "吃了顿火锅烤肉"
+            )
+        }
+
+        // 场景 2.6：受凉 / 吹空调 / 轻微不适
+        if input.contains("受凉") || input.contains("着凉") || input.contains("吹空调") || input.contains("不舒服") || input.contains("发冷") {
+            let drinkTip = constraints.hasReflux || constraints.isPregnantOrNursing
+                ? "先慢慢喝一杯温热白水或淡红枣水，避开浓姜辣刺激肠胃"
+                : "现在泡一杯温热红糖姜水或热红茶慢慢喝，喝到后背微微出一点暖意最好"
+            return AIBalanceGuideResponse(
+                verdictBadge: "先护住暖意 · 暂缓消耗",
+                empathyHeadline: "刚觉出有点发凉或不对劲时最容易拉回来，今天别硬扛，先把自己捂暖。",
+                orderTips: [
+                    drinkTip,
+                    "护住后颈、小腹和脚踝别再直吹风，今天彻底避开冷饮和冰水果",
+                    "如果伴随发烧、剧烈腹痛或持续加重，请及时线下就医别只靠食养"
+                ],
+                counterBalanceTip: "今晚别做剧烈出大汗的运动，温水泡泡脚、比平时早半小时睡下最管用。",
+                swapAlternativeTitle: "一碗热乎葱白蛋花汤或清炖热面",
+                swapAlternativeDetail: "趁热吃一碗简单热汤面，暖胃发散最稳妥。",
+                dinnerGentleTitle: "清淡热汤面 / 温热山药瘦肉粥",
+                dinnerGentleDetail: "受凉时肠胃运化变慢，吃温软好消化的热食最舒服。",
+                thermalDelta: -0.22,
+                dampnessDelta: 0.10,
+                energyDelta: -0.14,
+                rippleLabel: "有点受凉不适"
+            )
+        }
+
+        // 场景 2.7：聊聊近期调养 / 长期节奏
+        if input.contains("调养") || input.contains("调一调") || input.contains("长期") {
+            let tempC = Int(snapshot.weatherTempC.rounded())
+            return AIBalanceGuideResponse(
+                verdictBadge: "顺时调养 · 慢慢来",
+                empathyHeadline: "调养不用一下子改变全部生活，顺着这阵子 \(snapshot.city) \(tempC)°C 的天时，先稳住三件小事就够了。",
+                orderTips: [
+                    "每天第一口先喝半杯温水，把早上的肠胃温柔叫醒",
+                    "想放纵吃重口或喝奶茶时不用忍，记下来让我帮你把下一顿顺清爽就行",
+                    "想看得更细时，可以切去底部「调养」看阶段节奏，或用左下角相机拍自然光舌象"
+                ],
+                counterBalanceTip: "连续顺应三五天，你会明显感觉午后没那么沉、早起更有底气。",
+                swapAlternativeTitle: "现在先倒一杯温水慢慢喝完",
+                swapAlternativeDetail: "最小的一步，马上就能开始。",
+                dinnerGentleTitle: "",
+                dinnerGentleDetail: "",
+                thermalDelta: 0.0,
+                dampnessDelta: -0.06,
+                energyDelta: 0.08,
+                rippleLabel: "开启顺时调养"
             )
         }
 

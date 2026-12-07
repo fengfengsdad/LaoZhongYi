@@ -186,14 +186,67 @@ struct TodayTimelineView: View {
                     .padding(.top, 10)
                     .padding(.bottom, 88)
                 }
+                .blur(radius: isShowingQuickBalance ? 5 : 0)
+                .animation(.easeOut(duration: 0.28), value: isShowingQuickBalance)
                 .overlay(alignment: .bottomTrailing) {
                     floatingBalanceOrb
-                        .opacity(stageCardsRevealed ? 1 : 0)
-                        .scaleEffect(stageCardsRevealed ? 1.0 : 0.88)
+                        .opacity(stageCardsRevealed && !isShowingQuickBalance ? 1 : 0)
+                        .scaleEffect(isShowingQuickBalance ? 0.65 : (stageCardsRevealed ? 1.0 : 0.88))
+                        .allowsHitTesting(!isShowingQuickBalance)
                 }
             } else {
                 ProgressView("正在唤醒今日气韵…")
                     .tint(AuraTheme.sageGreen)
+            }
+
+            if isShowingQuickBalance {
+                ZStack(alignment: .bottom) {
+                    Color(red: 0.96, green: 0.95, blue: 0.92)
+                        .opacity(0.28)
+                        .ignoresSafeArea(.container)
+                        .onTapGesture {
+                            dismissQuickBalancePopup()
+                        }
+                        .transition(.opacity)
+
+                    QuickBalanceSheet(
+                        inputText: $checkInText,
+                        selectedPhotoItem: $selectedPhotoItem,
+                        photoIntent: $photoIntent,
+                        attachedImage: attachedImage,
+                        recognizedPhotoText: recognizedPhotoText,
+                        onDismiss: {
+                            dismissQuickBalancePopup()
+                        },
+                        onOpenTongueCamera: {
+                            dismissQuickBalancePopup()
+                            Task {
+                                try? await Task.sleep(for: .milliseconds(240))
+                                await MainActor.run { isShowingTongueCamera = true }
+                            }
+                        },
+                        onClearAttachment: {
+                            attachedImage = nil
+                            selectedPhotoItem = nil
+                            recognizedPhotoText = nil
+                            photoIntent = .auto
+                        },
+                        onSubmit: { submittedText in
+                            checkInText = submittedText
+                            dismissQuickBalancePopup()
+                            Task {
+                                await submitCheckIn(overrideInput: submittedText)
+                            }
+                        }
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+                    .transition(
+                        .scale(scale: 0.22, anchor: .bottomTrailing)
+                        .combined(with: .opacity)
+                    )
+                }
+                .zIndex(20)
             }
 
             if let toastMessage {
@@ -259,33 +312,6 @@ struct TodayTimelineView: View {
             Task {
                 await handleAttachedPhotoSelection(newItem)
             }
-        }
-        .sheet(isPresented: $isShowingQuickBalance) {
-            QuickBalanceSheet(
-                inputText: $checkInText,
-                selectedPhotoItem: $selectedPhotoItem,
-                photoIntent: $photoIntent,
-                attachedImage: attachedImage,
-                recognizedPhotoText: recognizedPhotoText,
-                onOpenTongueCamera: {
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(250))
-                        await MainActor.run { isShowingTongueCamera = true }
-                    }
-                },
-                onClearAttachment: {
-                    attachedImage = nil
-                    selectedPhotoItem = nil
-                    recognizedPhotoText = nil
-                    photoIntent = .auto
-                },
-                onSubmit: { submittedText in
-                    checkInText = submittedText
-                    Task {
-                        await submitCheckIn(overrideInput: submittedText)
-                    }
-                }
-            )
         }
         .sheet(item: $pendingBalanceGuide) { guide in
             BalanceGuideSheet(
@@ -548,7 +574,9 @@ struct TodayTimelineView: View {
             Button {
                 HapticFeedback.impact(.light)
                 auraFieldState.registerTap()
-                isShowingQuickBalance = true
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
+                    isShowingQuickBalance = true
+                }
             } label: {
                 ZStack {
                     Circle()
@@ -579,6 +607,13 @@ struct TodayTimelineView: View {
         }
         .padding(.trailing, 20)
         .padding(.bottom, 16)
+    }
+
+    private func dismissQuickBalancePopup() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+            isShowingQuickBalance = false
+        }
     }
 
     private func resolvedMicroAction(for vibe: AuraVibeSnapshot, snapshot: DailyContextSnapshot) -> MicroBalanceAction {

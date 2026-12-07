@@ -6,6 +6,18 @@
 
 ## [Unreleased] - develop
 
+### Changed (「我的」页与「饮食参考」抽屉统一晴空宣纸风)
+- 重构 [`ProfileAndSettingsView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/ProfileAndSettingsView.swift) 为与「此刻 / 调养」同源的晴空昼光天幕与无边框透雾宣纸手札体系（去系统大标题、去硬边框与彩色气泡）：将底层体质标签静默译为白话底色，移除冷启动默认的虚假身高/体重/BMI 与置信度数字，仅展示用户显式填写的资料；收口感知与深度工具及 AI 诊断入口，底部提供极轻「重新设定初始气韵」。
+- 重构 [`DayOverviewSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/DayOverviewSheet.swift) 与 [`SwipeableActionCard.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/SwipeableActionCard.swift)：升级为 `.ultraThinMaterial` 透雾半屏底、统一右上角 `✕` 与水墨多日切换胶囊；卡片移除硬边框、分类徽章、教学提示小字与内嵌方框，改用 `0.5pt` 轻时间轴 + 宣纸卡片并保持左右滑动操作；同步落盘 [`docs/05-profile-and-settings.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/05-profile-and-settings.md)。
+
+### Changed (「调养」页与阶段复盘页重构 · 晴空宣纸手札 + 延续云晶球)
+- 重构 [`RegimenProgressView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/RegimenProgressView.swift) 为与「此刻」同源的晴空天幕与透雾宣纸手札体系（去系统大标题、去硬边框、去医院病历术语）：
+  - **当下调养节奏**：用白话节律与 4 点水平微进度标（`先缓急 — 轻疏通 — 慢养底 — 顺时稳`）收口四阶段说明，轻点两拍原地晕开，底部提供「调整节奏 ›」轻入口；
+  - **这阵子怎么吃最舒服**：移除「饮食红绿灯」与报警红胶囊，改为 `宜多吃` / `适量尝` / `先少碰` 三行顿号轻排（自动合并个人忌口）；
+  - **近期气韵手记**：移除空洞的置信度打分柱状图与医案分段切换，将近期波动找回涟漪、阶段演变与微调记录融合为一条极简纵线手记；
+  - **右下角云晶球延续**：在「调养」页延续同款 `52×52pt` 通透云晶球，轻点原地绽放 `CareConversationPopup`，承接节奏复盘、自然光拍舌象与长期调养对话。
+- 同步重构 [`PhaseFollowUpSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/PhaseFollowUpSheet.swift) 为透雾半屏宣纸风（去医院术语、去大绿/橙按钮、动态内容高度锁定单档消除上拉空白），并落盘 [`docs/04-care-regimen.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/04-care-regimen.md)。
+
 ### Changed (云晶球原地 Pop-Up 朦胧浮层与找回指南紧凑贴合)
 - 重构 [`QuickBalanceSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/QuickBalanceSheet.swift) 与 [`TodayTimelineView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/TodayTimelineView.swift)：取消从底部升起的系统 `.sheet`，改为点击右下角云晶球后从右下角锚点（`anchor: .bottomTrailing`）原地弹簧绽放的朦胧悬浮 Pop-Up（同源云晶材质 + 前景微虚化 + 高度紧贴内容零空屏）；顶部一句白话说明让首次用户 1 秒看懂用途，快捷入口重构为分时段「想吃点 / 喝点」与「身体变化与调养」两组无边框轻胶囊，底部统一无边框水墨自由输入槽。
 - 同步重构回执屏 [`BalanceGuideSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/BalanceGuideSheet.swift) 为同源透雾宣纸手札风格，并通过动态内容高度锁定单档自适应高度（移除 `.large` 拖拽档位），彻底消除上拉留出大片空白的问题。

@@ -1,6 +1,8 @@
 import SwiftData
 import SwiftUI
 
+/// 「我的」页面（规范见 docs/05-profile-and-settings.md）：
+/// 与「此刻 / 调养」同源的晴空天幕与透雾宣纸手札——展示白话个人底色与约束、感知与深度工具入口、AI 配置，以及重设初始气韵入口。
 struct ProfileAndSettingsView: View {
     var onNavigateToTodayAndAdaptWeather: (() -> Void)? = nil
 
@@ -32,333 +34,431 @@ struct ProfileAndSettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ZStack(alignment: .top) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        if let profile = activeProfile {
-                            profileOverviewCard(profile)
-                        }
-                        optionalFeaturesSection
-                        ecologyAndRemindersSection
-                        aiEngineSection
-                        rebuildSection
-                    }
-                    .padding(16)
-                    .padding(.bottom, 24)
-                }
-                .background(AuraTheme.canvasBackground.ignoresSafeArea())
+        ZStack(alignment: .top) {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.878, green: 0.922, blue: 0.955),
+                    Color(red: 0.952, green: 0.948, blue: 0.930),
+                    AuraFieldPalette.daylightBackground
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
 
-                if let toastMessage {
-                    Text(toastMessage)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(AuraTheme.primaryText.opacity(0.88), in: Capsule())
-                        .padding(.top, 8)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    editorialHeader
+
+                    if let profile = activeProfile {
+                        profileOverviewNote(profile)
+                    }
+
+                    sensingAndToolsNote
+                    aiEngineNote
+                    rebuildLink
                 }
+                .padding(.horizontal, 18)
+                .padding(.top, 14)
+                .padding(.bottom, 36)
             }
-            .navigationTitle("画像与设置")
-            .navigationBarTitleDisplayMode(.large)
-            .onAppear {
-                isAILiveConfigured = AIConfiguration.load().hasValidKey
-                isNotificationsEnabled = NotificationPreferences.load().isEnabled
+
+            if let toastMessage {
+                Text(toastMessage)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(AuraTheme.primaryText)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
-            .sheet(isPresented: $isShowingProfileEditor) {
-                if let profile = activeProfile {
-                    ProfileSheetView(profile: profile) {
-                        if let snapshot = todaySnapshot {
-                            let refreshed = RegimenCoordinator.refreshUncompletedCardsForProfileChange(
-                                profile: profile,
-                                todaySnapshot: snapshot,
-                                in: modelContext
-                            )
-                            Task {
-                                _ = await GentleNotificationService.shared.syncNotifications(for: snapshots)
-                            }
-                            showToast(refreshed > 0 ? "已按最新约束刷新 \(refreshed) 项今日安排" : "已保存最新画像与安全约束")
+        }
+        .onAppear {
+            isAILiveConfigured = AIConfiguration.load().hasValidKey
+            isNotificationsEnabled = NotificationPreferences.load().isEnabled
+        }
+        .sheet(isPresented: $isShowingProfileEditor) {
+            if let profile = activeProfile {
+                ProfileSheetView(profile: profile) {
+                    if let snapshot = todaySnapshot {
+                        let refreshed = RegimenCoordinator.refreshUncompletedCardsForProfileChange(
+                            profile: profile,
+                            todaySnapshot: snapshot,
+                            in: modelContext
+                        )
+                        Task {
+                            _ = await GentleNotificationService.shared.syncNotifications(for: snapshots)
                         }
+                        showToast(refreshed > 0 ? "已按最新约束刷新 \(refreshed) 项今日安排" : "已保存最新底色与约束")
                     }
                 }
             }
-            .sheet(isPresented: $isShowingWeatherContext) {
-                if let snapshot = todaySnapshot {
-                    ContextEnvironmentSheet(
-                        snapshot: snapshot,
-                        profile: activeProfile,
-                        onRefreshWeather: {
-                            await refreshWeather()
-                        },
-                        onApplyWeatherToPlan: {
-                            onNavigateToTodayAndAdaptWeather?()
-                        }
-                    )
-                }
-            }
-            .sheet(isPresented: $isShowingNotifications) {
-                NotificationSettingsSheet(
-                    snapshots: snapshots,
-                    onPreferencesChanged: {
-                        isNotificationsEnabled = NotificationPreferences.load().isEnabled
-                        return await GentleNotificationService.shared.syncNotifications(for: snapshots)
+        }
+        .sheet(isPresented: $isShowingWeatherContext) {
+            if let snapshot = todaySnapshot {
+                ContextEnvironmentSheet(
+                    snapshot: snapshot,
+                    profile: activeProfile,
+                    onRefreshWeather: {
+                        await refreshWeather()
+                    },
+                    onApplyWeatherToPlan: {
+                        onNavigateToTodayAndAdaptWeather?()
                     }
                 )
             }
-            .sheet(isPresented: $isShowingAISettings) {
-                AISettingsSheet {
-                    isAILiveConfigured = AIConfiguration.load().hasValidKey
-                    showToast(isAILiveConfigured ? "已切换至云端 LLM 引擎" : "当前使用离线演示引擎")
+        }
+        .sheet(isPresented: $isShowingNotifications) {
+            NotificationSettingsSheet(
+                snapshots: snapshots,
+                onPreferencesChanged: {
+                    isNotificationsEnabled = NotificationPreferences.load().isEnabled
+                    return await GentleNotificationService.shared.syncNotifications(for: snapshots)
                 }
-            }
-            .sheet(isPresented: $isShowingAILogs) {
-                AILogSheet()
-            }
-            .sheet(isPresented: $isShowingTongueCapture) {
-                TongueCaptureSheet(mode: captureMode) { _, quality in
-                    let label = captureMode == .tongue ? "舌象" : "面色"
-                    showToast("\(label)照度评估：\(quality.isWarning ? "光线欠佳，建议重拍" : "自然光良好")")
-                }
+            )
+        }
+        .sheet(isPresented: $isShowingAISettings) {
+            AISettingsSheet {
+                isAILiveConfigured = AIConfiguration.load().hasValidKey
+                showToast(isAILiveConfigured ? "已切换至云端模型" : "当前使用离线引擎")
             }
         }
-    }
-
-    private func profileOverviewCard(_ profile: UserConstitutionProfile) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(profile.primaryConstitution)
-                        .font(.system(.title3, design: .serif, weight: .semibold))
-                        .foregroundStyle(AuraTheme.primaryText)
-
-                    Text(
-                        String(
-                            format: "%@%@身高 %.1fcm · 体重 %.1fkg → 目标 %.1fkg · BMI %.1f",
-                            profile.gender == "未设置" ? "" : "\(profile.gender) · ",
-                            profile.ageRange == "未设置" ? "" : "\(profile.ageRange) · ",
-                            profile.heightCM,
-                            profile.weightKG,
-                            profile.targetWeightKG,
-                            profile.bmi
-                        )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.secondaryText)
-                }
-
-                Spacer()
-
-                Text("置信度 \(profile.constitutionConfidencePercent)%")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(profile.constitutionConfidencePercent >= 80 ? AuraTheme.sageGreen : AuraTheme.warmGinger)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(
-                        (profile.constitutionConfidencePercent >= 80 ? AuraTheme.sageGreen : AuraTheme.warmGinger).opacity(0.13),
-                        in: Capsule()
-                    )
-            }
-
-            FlowLayout(spacing: 6, lineSpacing: 6) {
-                ForEach(profile.healthSafetyFlags, id: \.self) { flag in
-                    Label(flag, systemImage: "cross.case.fill")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.red.opacity(0.85))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.red.opacity(0.10), in: Capsule())
-                }
-                ForEach(profile.constitutionTags, id: \.self) { tag in
-                    Text(tag)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(AuraTheme.warmGinger)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(AuraTheme.warmGinger.opacity(0.12), in: Capsule())
-                }
-                ForEach(profile.customSymptoms, id: \.self) { symptom in
-                    Text(symptom)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(AuraTheme.inkSlate)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(AuraTheme.inkSlate.opacity(0.1), in: Capsule())
-                }
-                Text("就餐：\(profile.diningEnvironment)")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(AuraTheme.sageGreen)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(AuraTheme.sageGreen.opacity(0.12), in: Capsule())
-            }
-
-            Button {
-                isShowingProfileEditor = true
-            } label: {
-                Label("编辑体征、忌口或导入体检报告", systemImage: "slider.horizontal.3")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(AuraTheme.sageGreen, in: Capsule())
+        .sheet(isPresented: $isShowingAILogs) {
+            AILogSheet()
+        }
+        .sheet(isPresented: $isShowingTongueCapture) {
+            TongueCaptureSheet(mode: captureMode) { _, quality in
+                let label = captureMode == .tongue ? "舌象" : "面色"
+                showToast("\(label)光线评估：\(quality.isWarning ? "偏暗，建议移步自然光下重拍" : "自然光清晰")")
             }
         }
-        .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+        .environment(\.colorScheme, .light)
+        .toolbarColorScheme(.light, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
+        .toolbarBackground(AuraFieldPalette.daylightBackground.opacity(0.88), for: .tabBar)
     }
 
-    private var optionalFeaturesSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("按需开启功能")
-                .font(.headline)
+    // MARK: - Editorial Header
+
+    private var editorialHeader: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("个人底色与偏好")
+                .font(.system(size: 11, weight: .regular))
+                .tracking(2.0)
+                .foregroundStyle(AuraTheme.secondaryText.opacity(0.82))
+
+            Text("我的")
+                .font(.system(size: 23, weight: .semibold, design: .serif))
                 .foregroundStyle(AuraTheme.primaryText)
+        }
+        .padding(.horizontal, 2)
+        .padding(.bottom, 2)
+    }
 
-            Toggle(isOn: $isPhaseFollowUpEnabled) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("阶段性复诊调整提醒")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(AuraTheme.primaryText)
-                    Text("开启后，会在首页气韵球下方显示阶段复诊节点；日常轻松保养可保持关闭。")
-                        .font(.caption2)
+    // MARK: - Note 1: 我的气韵底色与边界
+
+    private func profileOverviewNote(_ profile: UserConstitutionProfile) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("当前底色")
+                    .font(.system(size: 12, weight: .regular))
+                    .tracking(1.0)
+                    .foregroundStyle(AuraTheme.secondaryText.opacity(0.85))
+
+                Text(plainBaselineSummary(for: profile))
+                    .font(.system(size: 18, weight: .medium, design: .serif))
+                    .foregroundStyle(AuraTheme.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let metricsText = explicitBodyMetricsSummary(for: profile) {
+                    Text(metricsText)
+                        .font(.system(size: 12.5, weight: .regular))
                         .foregroundStyle(AuraTheme.secondaryText)
                 }
             }
-            .tint(AuraTheme.sageGreen)
-            .padding(10)
-            .background(AuraTheme.subtleSurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            hairline
+
+            VStack(alignment: .leading, spacing: 10) {
+                boundaryRow(label: "日常就餐", value: profile.diningEnvironment)
+
+                if !profile.dietaryPreferences.isEmpty {
+                    boundaryRow(
+                        label: "绝对忌口",
+                        value: profile.dietaryPreferences.joined(separator: " · ")
+                    )
+                }
+
+                if !profile.healthSafetyFlags.isEmpty {
+                    boundaryRow(
+                        label: "特别留意",
+                        value: profile.healthSafetyFlags.joined(separator: " · "),
+                        accentDot: AuraTheme.warmGinger.opacity(0.85)
+                    )
+                }
+
+                if !profile.customSymptoms.isEmpty {
+                    boundaryRow(
+                        label: "细微体感",
+                        value: profile.customSymptoms.joined(separator: " · ")
+                    )
+                }
+            }
+
+            hairline
+
+            HStack {
+                Spacer()
+                Button {
+                    HapticFeedback.impact(.light)
+                    isShowingProfileEditor = true
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("补充资料、忌口或导入报告")
+                            .font(.system(size: 13, weight: .medium))
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .medium))
+                    }
+                    .foregroundStyle(AuraTheme.primaryText.opacity(0.86))
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 18)
+        .auraEditorialNote(cornerRadius: 22)
     }
 
-    private var ecologyAndRemindersSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("生态感知与温和提醒")
-                .font(.headline)
-                .foregroundStyle(AuraTheme.primaryText)
+    private func plainBaselineSummary(for profile: UserConstitutionProfile) -> String {
+        let joined = profile.constitutionTags.joined(separator: " ")
+        var phrases: [String] = []
+        if joined.contains("寒") || joined.contains("阳虚") {
+            phrases.append("偏凉底色")
+        } else if joined.contains("热") || joined.contains("阴虚") {
+            phrases.append("偏暖底色")
+        }
+        if joined.contains("痰湿") || joined.contains("湿") || joined.contains("沉") {
+            phrases.append("容易发沉")
+        }
+        if joined.contains("气虚") || joined.contains("虚") {
+            phrases.append("偏喜蓄能")
+        }
+        if phrases.isEmpty {
+            return "平和清透底色"
+        }
+        return phrases.joined(separator: " · ")
+    }
 
-            settingRowButton(
-                icon: "cloud.sun.fill",
-                tint: AuraTheme.warmGinger,
-                title: "城市气象与节气感知",
-                subtitle: todaySnapshot.map { "\($0.city) \(Int($0.weatherTempC.rounded()))°C \($0.weatherCondition) · 湿度 \(Int($0.weatherHumidity.rounded()))% · \($0.resolvedSolarTerm.name)" } ?? "同步当地天气与节气"
+    private func explicitBodyMetricsSummary(for profile: UserConstitutionProfile) -> String? {
+        var parts: [String] = []
+        if profile.gender != "未设置" {
+            parts.append(profile.gender)
+        }
+        if profile.ageRange != "未设置" {
+            parts.append(profile.ageRange)
+        }
+        let hasCustomHeightOrWeight = abs(profile.heightCM - 170.0) > 0.2
+            || abs(profile.weightKG - 65.0) > 0.2
+            || abs(profile.targetWeightKG - 65.0) > 0.2
+        if hasCustomHeightOrWeight {
+            parts.append(String(format: "%.0fcm · %.1fkg → 目标 %.1fkg", profile.heightCM, profile.weightKG, profile.targetWeightKG))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private func boundaryRow(label: String, value: String, accentDot: Color? = nil) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            HStack(spacing: 5) {
+                if let accentDot {
+                    Circle()
+                        .fill(accentDot)
+                        .frame(width: 5, height: 5)
+                }
+                Text(label)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(AuraTheme.secondaryText)
+            }
+            .frame(width: 68, alignment: .leading)
+
+            Text(value)
+                .font(.system(size: 13.5, weight: .regular))
+                .foregroundStyle(AuraTheme.primaryText.opacity(0.88))
+                .lineSpacing(2.5)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: - Note 2: 感知与深度工具
+
+    private var sensingAndToolsNote: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("感知与深度工具")
+                .font(.system(size: 12, weight: .regular))
+                .tracking(1.0)
+                .foregroundStyle(AuraTheme.secondaryText.opacity(0.85))
+                .padding(.bottom, 10)
+
+            editorialRowButton(
+                icon: "cloud.sun",
+                title: "天气与节气感知",
+                subtitle: todaySnapshot.map {
+                    "\($0.city) \(Int($0.weatherTempC.rounded()))°C \($0.weatherCondition) · \($0.resolvedSolarTerm.name)"
+                } ?? "同步当地实时气象"
             ) {
                 isShowingWeatherContext = true
             }
 
-            settingRowButton(
-                icon: isNotificationsEnabled ? "bell.badge.fill" : "bell",
-                tint: AuraTheme.sageGreen,
-                title: "关键时段顺时轻提醒",
-                subtitle: isNotificationsEnabled ? "已开启 · 仅提醒未完成顺时节点" : "未开启 · 点击配置提前量与测试提醒"
+            hairline
+
+            editorialRowButton(
+                icon: isNotificationsEnabled ? "bell.badge" : "bell",
+                title: "顺时温和提醒",
+                subtitle: isNotificationsEnabled ? "已开启 · 仅温柔提醒关键节点" : "未开启 · 按需设定"
             ) {
                 isShowingNotifications = true
             }
 
-            settingRowButton(
+            hairline
+
+            editorialRowButton(
                 icon: "camera.viewfinder",
-                tint: AuraTheme.inkSlate,
-                title: "自然光舌象拍摄质检",
-                subtitle: "校验光线照度，辅助对比舌苔变化"
+                title: "自然光拍舌象",
+                subtitle: "校验自然光照度，辅助观察舌苔变化"
             ) {
                 captureMode = .tongue
                 isShowingTongueCapture = true
             }
 
-            settingRowButton(
+            hairline
+
+            editorialRowButton(
                 icon: "face.smiling",
-                tint: AuraTheme.warmGinger,
-                title: "自然光素颜面色自检",
-                subtitle: "校验自然光照度，辅助观察面色光泽与浮肿"
+                title: "自然光素颜面色",
+                subtitle: "轻检光线照度与面部光泽"
             ) {
                 captureMode = .face
                 isShowingTongueCapture = true
             }
+
+            hairline
+
+            Toggle(isOn: $isPhaseFollowUpEnabled) {
+                HStack(spacing: 12) {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 14, weight: .light))
+                        .foregroundStyle(AuraTheme.primaryText.opacity(0.56))
+                        .frame(width: 20, alignment: .center)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("首页阶段复盘提示")
+                            .font(.system(size: 14, weight: .regular))
+                            .foregroundStyle(AuraTheme.primaryText.opacity(0.90))
+                        Text("开启后，阶段节点会在首页轻声提醒")
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(AuraTheme.secondaryText)
+                    }
+                }
+            }
+            .tint(AuraTheme.sageGreen)
+            .padding(.top, 11)
         }
-        .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 18)
+        .auraEditorialNote(cornerRadius: 22)
     }
 
-    private var aiEngineSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("AI 模型与诊断")
-                .font(.headline)
-                .foregroundStyle(AuraTheme.primaryText)
+    // MARK: - Note 3: AI 引擎与偏好
 
-            settingRowButton(
+    private var aiEngineNote: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("AI 与运行诊断")
+                .font(.system(size: 12, weight: .regular))
+                .tracking(1.0)
+                .foregroundStyle(AuraTheme.secondaryText.opacity(0.85))
+                .padding(.bottom, 10)
+
+            editorialRowButton(
                 icon: isAILiveConfigured ? "sparkles" : "cpu",
-                tint: isAILiveConfigured ? AuraTheme.sageGreen : AuraTheme.warmGinger,
-                title: "AI 动态引擎配置",
-                subtitle: isAILiveConfigured ? "已配置云端模型与流式输出" : "当前使用离线演示引擎（可填入 Key）"
+                title: "AI 动态引擎",
+                subtitle: isAILiveConfigured ? "已连接云端模型" : "当前使用本地离线引擎（可配置 Key）"
             ) {
                 isShowingAISettings = true
             }
 
-            settingRowButton(
+            hairline
+
+            editorialRowButton(
                 icon: "terminal",
-                tint: AuraTheme.inkSlate,
-                title: "查看 AI 请求诊断日志",
-                subtitle: "排查网络超时、SSE 分片与 JSON 解析状态"
+                title: "请求诊断日志",
+                subtitle: "查看生成记录与连接状态"
             ) {
                 isShowingAILogs = true
             }
         }
-        .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 18)
+        .auraEditorialNote(cornerRadius: 22)
     }
 
-    private var rebuildSection: some View {
+    // MARK: - Bottom Reset Link
+
+    private var rebuildLink: some View {
         Button {
+            HapticFeedback.impact(.light)
             hasCompletedOnboarding = false
         } label: {
-            Label("重新运行首次四诊合参建档引导", systemImage: "arrow.counterclockwise")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(AuraTheme.secondaryText)
+            Text("重新设定初始气韵")
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(AuraTheme.secondaryText.opacity(0.82))
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+                .padding(.vertical, 10)
         }
         .buttonStyle(.plain)
     }
 
-    private func settingRowButton(
+    // MARK: - Helpers
+
+    private var hairline: some View {
+        Rectangle()
+            .fill(AuraTheme.primaryText.opacity(0.06))
+            .frame(height: 0.5)
+    }
+
+    private func editorialRowButton(
         icon: String,
-        tint: Color,
         title: String,
         subtitle: String,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        Button {
+            HapticFeedback.impact(.light)
+            action()
+        } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(tint)
-                    .frame(width: 34, height: 34)
-                    .background(tint.opacity(0.13), in: Circle())
+                    .font(.system(size: 14, weight: .light))
+                    .foregroundStyle(AuraTheme.primaryText.opacity(0.56))
+                    .frame(width: 20, alignment: .center)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(AuraTheme.primaryText)
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundStyle(AuraTheme.primaryText.opacity(0.90))
                     Text(subtitle)
-                        .font(.caption2)
+                        .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(AuraTheme.secondaryText)
                         .lineLimit(1)
                 }
 
-                Spacer()
+                Spacer(minLength: 8)
 
                 Image(systemName: "chevron.right")
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.secondaryText)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AuraTheme.secondaryText.opacity(0.55))
             }
-            .padding(10)
-            .background(AuraTheme.subtleSurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -378,11 +478,15 @@ struct ProfileAndSettingsView: View {
     }
 
     private func showToast(_ text: String) {
-        toastMessage = text
+        withAnimation(.easeInOut(duration: 0.22)) {
+            toastMessage = text
+        }
         Task {
             try? await Task.sleep(for: .seconds(2.2))
             await MainActor.run {
-                if toastMessage == text { toastMessage = nil }
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    if toastMessage == text { toastMessage = nil }
+                }
             }
         }
     }

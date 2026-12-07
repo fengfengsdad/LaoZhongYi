@@ -16,45 +16,34 @@ struct SwipeableActionCard: View {
     private let triggerThreshold: CGFloat = 76
     private let maxSwipeOffset: CGFloat = 104
 
-    private var accentColor: Color {
-        AuraTheme.accent(for: card.category)
-    }
-
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: 12) {
             timelineRail
                 .padding(.top, 4)
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 6) {
                     if isCurrentFocus && !card.isCompleted {
                         Circle()
                             .fill(AuraTheme.warmGinger)
-                            .frame(width: 6, height: 6)
+                            .frame(width: 5, height: 5)
                     }
 
                     Text(card.timeSlot)
-                        .font(.caption.weight(.semibold))
+                        .font(.system(size: 12, weight: isCurrentFocus && !card.isCompleted ? .medium : .regular))
                         .foregroundStyle(isCurrentFocus && !card.isCompleted ? AuraTheme.primaryText : AuraTheme.secondaryText)
-
-                    if isCurrentFocus && !card.isCompleted {
-                        Text("当下顺时")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(AuraTheme.warmGinger)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(AuraTheme.warmGinger.opacity(0.14), in: Capsule())
-                    }
 
                     Spacer()
 
-                    Text(
-                        isSwapping
-                        ? "AI 正在换一换…"
-                        : (card.isCompleted ? "已完成" : "左滑完成 · 右滑换一换")
-                    )
-                    .font(.caption2)
-                    .foregroundStyle(isSwapping ? AuraTheme.warmGinger : AuraTheme.secondaryText.opacity(0.72))
+                    if isSwapping {
+                        Text("正在换一换…")
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(AuraTheme.secondaryText)
+                    } else if card.isCompleted {
+                        Text("已完成")
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(AuraTheme.sageGreen)
+                    }
                 }
 
                 ZStack {
@@ -63,7 +52,7 @@ struct SwipeableActionCard: View {
                         .offset(x: dragOffset)
                         .gesture(swipeGesture)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
         }
     }
@@ -72,29 +61,29 @@ struct SwipeableActionCard: View {
         VStack(spacing: 0) {
             ZStack {
                 Circle()
-                    .fill(card.isCompleted ? AuraTheme.sageGreen : AuraTheme.cardSurface)
-                    .frame(width: 16, height: 16)
+                    .fill(card.isCompleted ? AuraTheme.sageGreen : Color.white.opacity(0.70))
+                    .frame(width: 14, height: 14)
                     .overlay(
                         Circle()
-                            .stroke(card.isCompleted ? AuraTheme.sageGreen : accentColor, lineWidth: 2)
+                            .stroke(card.isCompleted ? AuraTheme.sageGreen : AuraTheme.primaryText.opacity(0.28), lineWidth: 1.5)
                     )
 
                 if card.isCompleted {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 8, weight: .bold))
                         .foregroundStyle(.white)
                 }
             }
 
             if !isLast {
                 Rectangle()
-                    .fill(AuraTheme.hairline)
-                    .frame(width: 1.5)
+                    .fill(AuraTheme.primaryText.opacity(0.10))
+                    .frame(width: 0.5)
                     .frame(maxHeight: .infinity)
                     .padding(.vertical, 4)
             }
         }
-        .frame(width: 18)
+        .frame(width: 16)
     }
 
     private var swipeBackdrop: some View {
@@ -102,67 +91,56 @@ struct SwipeableActionCard: View {
             if dragOffset > 6 {
                 HStack {
                     Label("换一换", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.white)
                         .padding(.leading, 20)
                     Spacer()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(AuraTheme.warmGinger)
+                .background(AuraTheme.warmGinger.opacity(0.88))
             } else if dragOffset < -6 {
                 HStack {
                     Spacer()
                     Label(
-                        card.isCompleted ? "撤销完成" : "标记完成",
-                        systemImage: card.isCompleted ? "arrow.uturn.backward" : "checkmark.circle.fill"
+                        card.isCompleted ? "撤销完成" : "记为完成",
+                        systemImage: card.isCompleted ? "arrow.uturn.backward" : "checkmark"
                     )
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.white)
                     .padding(.trailing, 20)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(AuraTheme.sageGreen)
+                .background(AuraTheme.sageGreen.opacity(0.88))
             }
         }
     }
 
     private var cardContent: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 8) {
-                Label(card.category.displayName, systemImage: card.category.systemImage)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(accentColor)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(accentColor.opacity(0.13), in: Capsule())
+            HStack(alignment: .center, spacing: 10) {
+                Text(card.title)
+                    .font(.system(size: 16, weight: .medium, design: .serif))
+                    .foregroundStyle(card.isCompleted ? AuraTheme.secondaryText : AuraTheme.primaryText)
+                    .strikethrough(card.isCompleted, color: AuraTheme.secondaryText.opacity(0.5))
 
-                if card.category == .diet {
-                    Text("参考示范")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(AuraTheme.secondaryText)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(AuraTheme.subtleSurface, in: Capsule())
-                }
-
-                Spacer()
+                Spacer(minLength: 6)
 
                 Button {
+                    HapticFeedback.impact(.light)
                     onSwap()
                 } label: {
                     Group {
                         if isSwapping {
                             ProgressView()
                                 .controlSize(.mini)
-                                .tint(AuraTheme.warmGinger)
+                                .tint(AuraTheme.secondaryText)
                         } else {
                             Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(AuraTheme.secondaryText)
+                                .font(.system(size: 12, weight: .light))
+                                .foregroundStyle(AuraTheme.secondaryText.opacity(0.75))
                         }
                     }
-                    .frame(width: 28, height: 28)
-                    .background(AuraTheme.subtleSurface, in: Circle())
+                    .frame(width: 26, height: 26)
                 }
                 .disabled(isSwapping)
                 .buttonStyle(.plain)
@@ -175,82 +153,55 @@ struct SwipeableActionCard: View {
                     }
                 } label: {
                     Image(systemName: card.isCompleted ? "checkmark.circle.fill" : "circle")
-                        .font(.title3)
-                        .foregroundStyle(card.isCompleted ? AuraTheme.sageGreen : AuraTheme.secondaryText.opacity(0.55))
+                        .font(.system(size: 18, weight: .light))
+                        .foregroundStyle(card.isCompleted ? AuraTheme.sageGreen : AuraTheme.primaryText.opacity(0.32))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(card.isCompleted ? "取消完成" : "标记完成")
             }
 
-            Text(card.title)
-                .font(.headline.weight(.semibold))
-                .foregroundStyle(card.isCompleted ? AuraTheme.secondaryText : AuraTheme.primaryText)
-                .strikethrough(card.isCompleted, color: AuraTheme.secondaryText.opacity(0.6))
-
             Text(card.actionDetail)
-                .font(.subheadline)
-                .foregroundStyle(AuraTheme.secondaryText)
+                .font(.system(size: 13.5, weight: .regular))
+                .foregroundStyle(AuraTheme.primaryText.opacity(0.78))
+                .lineSpacing(3)
                 .lineLimit(isExpanded ? nil : 2)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack(alignment: .top, spacing: 6) {
-                Image(systemName: "sparkles")
-                    .font(.caption2)
-                    .foregroundStyle(accentColor)
-                    .padding(.top, 2)
-
-                Text(card.reasoning)
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.primaryText.opacity(0.85))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AuraTheme.subtleSurface.opacity(0.85), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            Text("— \(card.reasoning)")
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(AuraTheme.secondaryText)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
 
             if isExpanded {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("核心原则：\(resolvedCorePrinciple)")
-                        .font(.caption)
-                        .foregroundStyle(AuraTheme.primaryText)
+                    Rectangle()
+                        .fill(AuraTheme.primaryText.opacity(0.06))
+                        .frame(height: 0.5)
+
+                    Text("原则 · \(resolvedCorePrinciple)")
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(AuraTheme.primaryText.opacity(0.84))
+                        .lineSpacing(2.5)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    Text("弹性/加餐：\(resolvedFlexibleSwapHint)")
-                        .font(.caption2)
+                    Text("弹性 · \(resolvedFlexibleSwapHint)")
+                        .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(AuraTheme.secondaryText)
+                        .lineSpacing(2.5)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            } else if card.category == .diet {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                    Text("轻点卡片看核心原则与饿了怎么加餐")
-                        .font(.caption2)
-                }
-                .foregroundStyle(AuraTheme.secondaryText.opacity(0.75))
+                .padding(.top, 2)
+                .transition(.opacity)
             }
         }
-        .padding(14)
-        .background(AuraTheme.cardSurface)
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(
-                    isSwapping
-                    ? AuraTheme.warmGinger.opacity(0.5)
-                    : (isCurrentFocus && !card.isCompleted
-                       ? AuraTheme.warmGinger.opacity(0.38)
-                       : (card.isCompleted ? AuraTheme.sageGreen.opacity(0.32) : AuraTheme.hairline)),
-                    lineWidth: isCurrentFocus && !card.isCompleted ? 1.4 : 1
-                )
-        )
-        .opacity(card.isCompleted ? 0.78 : (isSwapping ? 0.85 : 1.0))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 15)
+        .auraEditorialNote(cornerRadius: 20)
+        .opacity(card.isCompleted ? 0.72 : (isSwapping ? 0.85 : 1.0))
         .contentShape(Rectangle())
         .onTapGesture {
+            HapticFeedback.impact(.light)
             withAnimation(.easeInOut(duration: 0.2)) {
                 isExpanded.toggle()
             }
@@ -273,7 +224,7 @@ struct SwipeableActionCard: View {
         if !card.flexibleSwapHint.isEmpty { return card.flexibleSwapHint }
         switch card.category {
         case .diet:
-            return "不必死守菜名！吃不惯可换同类清炖/白灼蛋白；真饿了从「调养」页绿灯区加餐，不必硬扛。"
+            return "不必死守菜名，吃不惯可换同类清炖/白灼蛋白；真饿了从「调养」页「宜多吃」里顺手加一点。"
         case .fitness:
             return "太忙或天冷时，改成室内 15 分钟八段锦或靠墙静蹲同样有效。"
         case .lifestyle:
@@ -321,7 +272,7 @@ struct SwipeableActionCard: View {
     let cards = (try? container.mainContext.fetch(FetchDescriptor<ActionCard>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
 
     return ZStack {
-        AuraTheme.canvasBackground.ignoresSafeArea()
+        AuraFieldPalette.daylightBackground.ignoresSafeArea()
         VStack(spacing: 16) {
             ForEach(Array(cards.prefix(2).enumerated()), id: \.element.id) { index, card in
                 SwipeableActionCard(

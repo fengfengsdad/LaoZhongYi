@@ -23,97 +23,127 @@ struct DayOverviewSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if snapshots.count > 1 {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(Array(snapshots.enumerated()), id: \.element.id) { index, snap in
-                                    let isSelected = index == min(selectedDayIndex, snapshots.count - 1)
-                                    Button {
-                                        HapticFeedback.impact(.light)
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 18) {
+                topHeader
+
+                if snapshots.count > 1 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Array(snapshots.enumerated()), id: \.element.id) { index, snap in
+                                let isSelected = index == min(selectedDayIndex, snapshots.count - 1)
+                                Button {
+                                    HapticFeedback.impact(.light)
+                                    withAnimation(.easeInOut(duration: 0.18)) {
                                         selectedDayIndex = index
-                                    } label: {
-                                        Text(dayChipLabel(for: index, date: snap.date))
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(isSelected ? .white : AuraTheme.primaryText)
-                                            .padding(.horizontal, 12)
-                                            .padding(.vertical, 7)
-                                            .background(isSelected ? AuraTheme.sageGreen : AuraTheme.cardSurface, in: Capsule())
-                                            .overlay(Capsule().stroke(isSelected ? Color.clear : AuraTheme.hairline, lineWidth: 1))
                                     }
-                                    .buttonStyle(.plain)
+                                } label: {
+                                    Text(dayChipLabel(for: index, date: snap.date))
+                                        .font(.system(size: 13, weight: isSelected ? .medium : .regular))
+                                        .foregroundStyle(isSelected ? .white : AuraTheme.primaryText.opacity(0.86))
+                                        .padding(.horizontal, 13)
+                                        .padding(.vertical, 7)
+                                        .background(
+                                            isSelected ? AuraTheme.primaryText.opacity(0.86) : Color.white.opacity(0.60),
+                                            in: Capsule()
+                                        )
                                 }
-                            }
-                        }
-                    }
-
-                    if let snapshot = activeSnapshot {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("\(snapshot.resolvedSolarTerm.name) · \(snapshot.city) \(Int(snapshot.weatherTempC.rounded()))°C")
-                                    .font(.caption)
-                                    .foregroundStyle(AuraTheme.secondaryText)
-                                Text("今天顺时 5 段参考（仅作示范，不必全勾）")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(AuraTheme.primaryText)
-                            }
-                            Spacer()
-                            Button {
-                                onGenerateMultiDay(snapshot)
-                            } label: {
-                                HStack(spacing: 4) {
-                                    if isGeneratingMultiDay {
-                                        ProgressView().controlSize(.mini).tint(AuraTheme.sageGreen)
-                                    } else {
-                                        Image(systemName: "calendar.badge.plus")
-                                            .font(.caption2)
-                                    }
-                                    Text(isGeneratingMultiDay ? "编排中" : "生成3日")
-                                        .font(.caption2.weight(.semibold))
-                                }
-                                .foregroundStyle(AuraTheme.sageGreen)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(AuraTheme.sageGreen.opacity(0.12), in: Capsule())
-                            }
-                            .disabled(isGeneratingMultiDay)
-                        }
-
-                        VStack(spacing: 14) {
-                            ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
-                                SwipeableActionCard(
-                                    card: card,
-                                    isLast: index == cards.count - 1,
-                                    isSwapping: swappingCardIDs.contains(card.id),
-                                    isCurrentFocus: !card.isCompleted && TimeSlotParser.isCurrentOrNextWindow(timeSlot: card.timeSlot, on: snapshot.date),
-                                    onToggleComplete: {
-                                        onToggleComplete(card)
-                                    },
-                                    onSwap: {
-                                        onSwapCard(card, snapshot)
-                                    }
-                                )
+                                .buttonStyle(.plain)
                             }
                         }
                     }
                 }
-                .padding(16)
-            }
-            .background(AuraTheme.canvasBackground.ignoresSafeArea())
-            .navigationTitle("全天 5 段参考")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                        .foregroundStyle(AuraTheme.sageGreen)
-                        .fontWeight(.semibold)
+
+                if let snapshot = activeSnapshot {
+                    VStack(spacing: 14) {
+                        ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
+                            SwipeableActionCard(
+                                card: card,
+                                isLast: index == cards.count - 1,
+                                isSwapping: swappingCardIDs.contains(card.id),
+                                isCurrentFocus: !card.isCompleted && TimeSlotParser.isCurrentOrNextWindow(timeSlot: card.timeSlot, on: snapshot.date),
+                                onToggleComplete: {
+                                    onToggleComplete(card)
+                                },
+                                onSwap: {
+                                    onSwapCard(card, snapshot)
+                                }
+                            )
+                        }
+                    }
                 }
             }
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 28)
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .presentationCornerRadius(30)
+        .presentationBackground {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color.white.opacity(0.46))
+        }
+        .environment(\.colorScheme, .light)
+    }
+
+    // MARK: - Top Header
+
+    private var topHeader: some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("顺时饮食与起居参考")
+                    .font(.system(size: 18, weight: .medium, design: .serif))
+                    .foregroundStyle(AuraTheme.primaryText)
+
+                if let snapshot = activeSnapshot {
+                    Text("\(snapshot.resolvedSolarTerm.name) · \(snapshot.city) \(Int(snapshot.weatherTempC.rounded()))°C · 仅作示范，不必全勾")
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(AuraTheme.secondaryText)
+                }
+            }
+
+            Spacer(minLength: 6)
+
+            if let snapshot = activeSnapshot {
+                Button {
+                    HapticFeedback.impact(.light)
+                    onGenerateMultiDay(snapshot)
+                } label: {
+                    HStack(spacing: 4) {
+                        if isGeneratingMultiDay {
+                            ProgressView().controlSize(.mini).tint(AuraTheme.primaryText)
+                        } else {
+                            Image(systemName: "calendar")
+                                .font(.system(size: 11, weight: .light))
+                        }
+                        Text(isGeneratingMultiDay ? "编排中" : "生成3日")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundStyle(AuraTheme.primaryText.opacity(0.82))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.white.opacity(0.58), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(isGeneratingMultiDay)
+            }
+
+            Button {
+                HapticFeedback.impact(.light)
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AuraTheme.secondaryText)
+                    .frame(width: 26, height: 26)
+                    .background(Color.white.opacity(0.55), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("关闭")
+        }
+        .padding(.top, 4)
     }
 
     private func dayChipLabel(for index: Int, date: Date) -> String {

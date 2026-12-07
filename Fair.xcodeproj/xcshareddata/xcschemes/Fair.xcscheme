@@ -16,9 +16,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "A10000060000000000000001"
-               BuildableName = "AuraLife.app"
-               BlueprintName = "AuraLife"
-               ReferencedContainer = "container:AuraLife.xcodeproj">
+               BuildableName = "Fair.app"
+               BlueprintName = "Fair"
+               ReferencedContainer = "container:Fair.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -38,9 +38,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "A10000060000000000000001"
-            BuildableName = "AuraLife.app"
-            BlueprintName = "AuraLife"
-            ReferencedContainer = "container:AuraLife.xcodeproj">
+            BuildableName = "Fair.app"
+            BlueprintName = "Fair"
+            ReferencedContainer = "container:Fair.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>

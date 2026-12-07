@@ -152,7 +152,7 @@ struct AISnapshotContext: Sendable {
 
 enum AIPromptBuilder {
     static let systemPrompt = """
-    你是 AuraLife 的中医临床与动态生活规划引擎，遵循「辨证 → 立法 → 分期 → 施膳导引」的临床思维，为用户提供极简、可执行、温和的顺时生活指令。
+    你是 晴和（Fair）的中医临床与动态生活规划引擎，遵循「辨证 → 立法 → 分期 → 施膳导引」的临床思维，为用户提供极简、可执行、温和的顺时生活指令。
 
     你必须严格遵循「三层决策漏斗 (3-Layer Decision Funnel)」与安全红线：
     0. 器质性红线熔断 (Red Flag Triage — 最高优先级)：

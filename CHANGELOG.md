@@ -1,10 +1,16 @@
 # Changelog
 
-本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 规范，记录 **AuraLife** 的各阶段功能演进与变更历史。
+本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 规范，记录 **晴和（Fair）** 的各阶段功能演进与变更历史。
 
 ---
 
 ## [Unreleased] - develop
+
+### Changed (正式品牌定名与工程更名：晴和 / Fair)
+- 正式确定产品双语品牌名为 **晴和（中文）/ Fair（海外）**，并将全工程重命名为 `Fair`：
+  - 目录与 Xcode 工程：`AuraLife/` → `Fair/`、`AuraLife.xcodeproj` → [`Fair.xcodeproj`](file:///Users/yiyi/Projects/LaoZhongYi/Fair.xcodeproj/project.pbxproj)、`AuraLife.xcscheme` → [`Fair.xcscheme`](file:///Users/yiyi/Projects/LaoZhongYi/Fair.xcodeproj/xcshareddata/xcschemes/Fair.xcscheme)、`AuraLifeApp.swift` → [`FairApp.swift`](file:///Users/yiyi/Projects/LaoZhongYi/Fair/App/FairApp.swift)、Bundle ID 更新为 `com.yiyi.fair.app`；
+  - 双语桌面显示名与系统权限文案：新增 [`InfoPlist.xcstrings`](file:///Users/yiyi/Projects/LaoZhongYi/Fair/Resources/InfoPlist.xcstrings)（简繁中文系统显示「晴和」，英文及海外系统默认显示「Fair」，并配置双语白话权限说明）；
+  - 界面与文档同步：更新 [`OnboardingFlowView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/Fair/Views/Onboarding/OnboardingFlowView.swift) 序幕页品牌字标为 `晴和 · FAIR`，同步更新 [`GEMINI.md`](file:///Users/yiyi/Projects/LaoZhongYi/GEMINI.md)、[`docs/00-core-principles.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/00-core-principles.md)、[`docs/01-aura-orb.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/01-aura-orb.md) 与 [`docs/03-home-today.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/03-home-today.md)。
 
 ### Changed (重构「今日天时手札」并精简「我的」页位置感知)
 - 重构 [`ContextEnvironmentSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/ContextEnvironmentSheet.swift) 为极轻单屏「今日天时手札」（仅由首页「此刻」左上角天时抬头展开）：移除开发测试期 4 城模拟预设、数据源标签、`hPa` 裸气压数字、硬编码「是否适宜室外游泳」以及拆分的双按钮，真正交叉用户体质底色（`UserConstitutionProfile`）与实时体感温湿度生成两句白话顺时建议，并配气候校准后的节气小语与底部一行极轻定位刷新/授权引导。

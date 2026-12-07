@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 
 @main
-struct AuraLifeApp: App {
+struct FairApp: App {
     private let sharedModelContainer: ModelContainer = {
         let schema = Schema([
             UserConstitutionProfile.self,

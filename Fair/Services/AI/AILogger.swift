@@ -86,7 +86,7 @@ enum AILog {
         let formatted = entry.formattedLine
 
         // 1. 输出到 Xcode 标准输出，方便在控制台直接检索
-        print("[AuraLife]\(formatted)")
+        print("[Fair]\(formatted)")
 
         // 2. 输出到系统 os.Logger（Console.app / Xcode Structured Console）
         switch level {

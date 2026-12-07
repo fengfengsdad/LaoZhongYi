@@ -704,7 +704,7 @@ actor AIService {
                 "tools": [
                     [
                         "name": schemaName,
-                        "description": "输出符合 AuraLife 规范的结构化生活规划 JSON",
+                        "description": "输出符合 晴和（Fair）规范的结构化生活规划 JSON",
                         "input_schema": schema
                     ]
                 ],

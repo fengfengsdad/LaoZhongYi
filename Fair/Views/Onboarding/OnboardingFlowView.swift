@@ -108,9 +108,6 @@ struct OnboardingFlowView: View {
 
     @State private var currentStep: Step = .welcome
     @State private var fieldState = AuraFieldState(smoothFrameTransitions: true)
-    @State private var welcomeVisible: Bool = true
-    @State private var stepsRevealed: Bool = false
-    @State private var hasScrolledOverflowCard: Bool = false
     @State private var isTransitioningToHome: Bool = false
 
     // Step 1: 气韵底色
@@ -178,89 +175,47 @@ struct OnboardingFlowView: View {
 
             if currentStep == .welcome {
                 welcomeOverlay
+                    .transition(.asymmetric(
+                        insertion: .opacity,
+                        removal: .opacity.combined(with: .scale(scale: 0.96))
+                    ))
             } else {
-                GeometryReader { screenGeo in
-                    let maxCardHeight = max(360, screenGeo.size.height * 0.56)
-                    let showStepsChrome = stepsRevealed && !isTransitioningToHome
-
-                    VStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    if !isTransitioningToHome {
                         topProgressBar
                             .padding(.horizontal, 20)
                             .padding(.top, 12)
-                            .opacity(showStepsChrome ? 1 : 0)
-                            .offset(y: showStepsChrome ? 0 : -8)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
 
-                        auraPreviewStage(showCaption: showStepsChrome)
+                    auraPreviewStage
 
+                    if !isTransitioningToHome {
                         VStack(spacing: 0) {
                             ViewThatFits(in: .vertical) {
                                 stepCardView
-                                ZStack(alignment: .bottom) {
-                                    ScrollView(.vertical, showsIndicators: true) {
-                                        stepCardView
-                                    }
-                                    .scrollIndicators(.visible)
-                                    .simultaneousGesture(
-                                        DragGesture().onChanged { value in
-                                            if value.translation.height < -8, !hasScrolledOverflowCard {
-                                                withAnimation(.easeOut(duration: 0.25)) {
-                                                    hasScrolledOverflowCard = true
-                                                }
-                                            }
-                                        }
-                                    )
-
-                                    if !hasScrolledOverflowCard {
-                                        ZStack(alignment: .bottom) {
-                                            LinearGradient(
-                                                colors: [
-                                                    Color.white.opacity(0),
-                                                    Color.white.opacity(0.68)
-                                                ],
-                                                startPoint: .top,
-                                                endPoint: .bottom
-                                            )
-                                            .frame(height: 44)
-
-                                            HStack(spacing: 4) {
-                                                Image(systemName: "chevron.compact.down")
-                                                    .font(.system(size: 12, weight: .semibold))
-                                                Text("上滑查看更多")
-                                                    .font(.system(size: 11, weight: .medium))
-                                            }
-                                            .foregroundStyle(AuraTheme.secondaryText)
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 4)
-                                            .background(Color.white.opacity(0.76), in: Capsule())
-                                            .padding(.bottom, 8)
-                                        }
-                                        .allowsHitTesting(false)
-                                        .transition(.opacity)
-                                    }
+                                ScrollView(showsIndicators: false) {
+                                    stepCardView
                                 }
-                                .frame(maxHeight: maxCardHeight)
-                                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                                .frame(maxHeight: 380)
                             }
                             .padding(.horizontal, 16)
                             .padding(.bottom, 10)
 
                             bottomActionBar
                         }
-                        .opacity(showStepsChrome ? 1 : 0)
-                        .offset(y: showStepsChrome ? 0 : 26)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .onChange(of: currentStep) { _, _ in
-            hasScrolledOverflowCard = false
-        }
+        .animation(.spring(response: 0.62, dampingFraction: 0.88), value: currentStep)
         .environment(\.colorScheme, .light)
     }
 
     private var stepCardView: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(currentStep.heading)
                     .font(.system(size: 20, weight: .semibold, design: .serif))
@@ -281,9 +236,13 @@ struct OnboardingFlowView: View {
                 stepSensing
             }
         }
-        .padding(18)
+        .padding(20)
         .auraFrostedCard(cornerRadius: 24)
-        .animation(.easeInOut(duration: 0.26), value: currentStep)
+        .id(currentStep)
+        .transition(.asymmetric(
+            insertion: .opacity.combined(with: .offset(y: 12)),
+            removal: .opacity
+        ))
     }
 
     // MARK: - Welcome Opening
@@ -322,9 +281,9 @@ struct OnboardingFlowView: View {
             Spacer(minLength: 16)
 
             VStack(spacing: 12) {
-                Text("AURALIFE")
-                    .font(.system(size: 11, weight: .medium))
-                    .tracking(3.2)
+                Text("晴和 · FAIR")
+                    .font(.system(size: 12, weight: .medium))
+                    .tracking(2.8)
                     .foregroundStyle(AuraTheme.secondaryText.opacity(0.85))
 
                 Text("照见此刻的身体平衡")
@@ -337,13 +296,15 @@ struct OnboardingFlowView: View {
             }
             .multilineTextAlignment(.center)
             .padding(.horizontal, 28)
-            .opacity(welcomeVisible ? 1 : 0)
-            .offset(y: welcomeVisible ? 0 : -14)
 
             Spacer(minLength: 28)
 
             Button {
-                enterOnboardingFromWelcome()
+                HapticFeedback.impact(.light)
+                fieldState.registerTap()
+                withAnimation(.spring(response: 0.62, dampingFraction: 0.88)) {
+                    currentStep = .auraBaseline
+                }
             } label: {
                 Text("开始感受")
                     .font(.system(size: 16, weight: .medium))
@@ -354,26 +315,6 @@ struct OnboardingFlowView: View {
             }
             .padding(.horizontal, 28)
             .padding(.bottom, 34)
-            .opacity(welcomeVisible ? 1 : 0)
-            .offset(y: welcomeVisible ? 0 : -14)
-        }
-    }
-
-    private func enterOnboardingFromWelcome() {
-        guard welcomeVisible else { return }
-        HapticFeedback.impact(.light)
-        fieldState.registerTap()
-        withAnimation(.easeOut(duration: 0.28)) {
-            welcomeVisible = false
-        }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(220))
-            stepsRevealed = false
-            currentStep = .auraBaseline
-            try? await Task.sleep(for: .milliseconds(40))
-            withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.62)) {
-                stepsRevealed = true
-            }
         }
     }
 
@@ -423,7 +364,7 @@ struct OnboardingFlowView: View {
         }
     }
 
-    private func auraPreviewStage(showCaption: Bool) -> some View {
+    private var auraPreviewStage: some View {
         VStack(spacing: 0) {
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -448,9 +389,7 @@ struct OnboardingFlowView: View {
                 .foregroundStyle(AuraTheme.primaryText.opacity(0.84))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 24)
-                .padding(.bottom, 14)
-                .opacity(showCaption ? 1 : 0)
-                .offset(y: showCaption ? 0 : 8)
+                .padding(.bottom, isTransitioningToHome ? 48 : 14)
                 .contentTransition(.opacity)
                 .animation(.easeInOut(duration: 0.35), value: liveAuraLine)
         }
@@ -522,7 +461,7 @@ struct OnboardingFlowView: View {
     // MARK: - Step 2: 避坑边界
 
     private var stepBoundaries: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 20) {
             multiChipGroup(
                 title: "当下特别留意",
                 optionalNote: "选填",
@@ -746,7 +685,10 @@ struct OnboardingFlowView: View {
     private func advanceOrComplete() {
         switch currentStep {
         case .welcome:
-            enterOnboardingFromWelcome()
+            HapticFeedback.impact(.light)
+            withAnimation(.spring(response: 0.48, dampingFraction: 0.88)) {
+                currentStep = .auraBaseline
+            }
         case .auraBaseline:
             HapticFeedback.impact(.light)
             withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
@@ -936,11 +878,11 @@ struct OnboardingFlowView: View {
         try? modelContext.save()
         HapticFeedback.notify(.success)
         fieldState.registerTap()
-        withAnimation(.easeInOut(duration: 0.38)) {
+        withAnimation(.easeInOut(duration: 0.45)) {
             isTransitioningToHome = true
         }
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(420))
+            try? await Task.sleep(for: .milliseconds(520))
             onCompleted()
         }
     }

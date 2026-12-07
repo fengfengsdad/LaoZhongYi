@@ -7,13 +7,13 @@
 	objects = {
 
 /* Begin PBXFileReference section */
-		A10000050000000000000001 /* AuraLife.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AuraLife.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000050000000000000001 /* Fair.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fair.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		A10000010000000000000001 /* AuraLife */ = {
+		A10000010000000000000001 /* Fair */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = AuraLife;
+			path = Fair;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -32,7 +32,7 @@
 		A10000030000000000000001 = {
 			isa = PBXGroup;
 			children = (
-				A10000010000000000000001 /* AuraLife */,
+				A10000010000000000000001 /* Fair */,
 				A10000040000000000000001 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -40,7 +40,7 @@
 		A10000040000000000000001 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				A10000050000000000000001 /* AuraLife.app */,
+				A10000050000000000000001 /* Fair.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -48,9 +48,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		A10000060000000000000001 /* AuraLife */ = {
+		A10000060000000000000001 /* Fair */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A10000070000000000000001 /* Build configuration list for PBXNativeTarget "AuraLife" */;
+			buildConfigurationList = A10000070000000000000001 /* Build configuration list for PBXNativeTarget "Fair" */;
 			buildPhases = (
 				A10000080000000000000001 /* Sources */,
 				A10000020000000000000001 /* Frameworks */,
@@ -61,13 +61,13 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				A10000010000000000000001 /* AuraLife */,
+				A10000010000000000000001 /* Fair */,
 			);
-			name = AuraLife;
+			name = Fair;
 			packageProductDependencies = (
 			);
-			productName = AuraLife;
-			productReference = A10000050000000000000001 /* AuraLife.app */;
+			productName = Fair;
+			productReference = A10000050000000000000001 /* Fair.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -85,12 +85,13 @@
 					};
 				};
 			};
-			buildConfigurationList = A100000B0000000000000001 /* Build configuration list for PBXProject "AuraLife" */;
+			buildConfigurationList = A100000B0000000000000001 /* Build configuration list for PBXProject "Fair" */;
 			developmentRegion = "zh-Hans";
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
 				"zh-Hans",
+				"zh-Hant",
 				Base,
 			);
 			mainGroup = A10000030000000000000001;
@@ -100,7 +101,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				A10000060000000000000001 /* AuraLife */,
+				A10000060000000000000001 /* Fair */,
 			);
 		};
 /* End PBXProject section */
@@ -179,11 +180,11 @@
 				DEVELOPMENT_TEAM = 962U2TD2V5;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = AuraLife;
-				INFOPLIST_KEY_NSCameraUsageDescription = "用于自然光引导拍摄舌象或餐食照片，辅助中医辨证与饮食微调";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于获取当前城市气温、湿度与天气，动态调整户外运动与饮食建议";
-				INFOPLIST_KEY_NSMotionUsageDescription = "用于感知白天久坐时长与日常步行负荷，让气韵球自动反映身体清透与蓄能状态";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于选择舌象、餐食或第三方体质报告截图";
+				INFOPLIST_KEY_CFBundleDisplayName = Fair;
+				INFOPLIST_KEY_NSCameraUsageDescription = "用于自然光引导拍摄舌象或餐食照片，辅助日常饮食与状态平衡参考";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于获取当前城市气温、湿度与天气，随天时动态调整日常建议";
+				INFOPLIST_KEY_NSMotionUsageDescription = "用于感知白天久坐时长与日常步行负荷，让气韵自然反映身体状态";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于选择舌象、餐食或体检摘要截图";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -193,7 +194,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.yiyi.auralife.app;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yiyi.fair.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -214,11 +215,11 @@
 				DEVELOPMENT_TEAM = 962U2TD2V5;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = AuraLife;
-				INFOPLIST_KEY_NSCameraUsageDescription = "用于自然光引导拍摄舌象或餐食照片，辅助中医辨证与饮食微调";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于获取当前城市气温、湿度与天气，动态调整户外运动与饮食建议";
-				INFOPLIST_KEY_NSMotionUsageDescription = "用于感知白天久坐时长与日常步行负荷，让气韵球自动反映身体清透与蓄能状态";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于选择舌象、餐食或第三方体质报告截图";
+				INFOPLIST_KEY_CFBundleDisplayName = Fair;
+				INFOPLIST_KEY_NSCameraUsageDescription = "用于自然光引导拍摄舌象或餐食照片，辅助日常饮食与状态平衡参考";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于获取当前城市气温、湿度与天气，随天时动态调整日常建议";
+				INFOPLIST_KEY_NSMotionUsageDescription = "用于感知白天久坐时长与日常步行负荷，让气韵自然反映身体状态";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于选择舌象、餐食或体检摘要截图";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -228,7 +229,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.yiyi.auralife.app;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yiyi.fair.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -241,7 +242,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		A10000070000000000000001 /* Build configuration list for PBXNativeTarget "AuraLife" */ = {
+		A10000070000000000000001 /* Build configuration list for PBXNativeTarget "Fair" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A100000E0000000000000001 /* Debug */,
@@ -250,7 +251,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A100000B0000000000000001 /* Build configuration list for PBXProject "AuraLife" */ = {
+		A100000B0000000000000001 /* Build configuration list for PBXProject "Fair" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A100000C0000000000000001 /* Debug */,

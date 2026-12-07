@@ -6,6 +6,10 @@
 
 ## [Unreleased] - develop
 
+### Added (晴和 / Fair 正式 App Icon 与冷启动首屏动画)
+- 在 [`AppIcon.appiconset`](file:///Users/yiyi/Projects/LaoZhongYi/Fair/Resources/Assets.xcassets/AppIcon.appiconset/Contents.json) 落盘「漫散晴空柔雾」方案（无透明通道 `1024×1024` 8-bit RGB PNG），完整适配 iOS 亮色（`AppIcon.png`）、深色（`AppIcon-Dark.png`）与系统色调（`AppIcon-Tinted.png`）三种桌面外观。
+- 新增原生零闪白启动底色（[`LaunchBackground.colorset`](file:///Users/yiyi/Projects/LaoZhongYi/Fair/Resources/Assets.xcassets/LaunchBackground.colorset/Contents.json) + [`Info.plist`](file:///Users/yiyi/Projects/LaoZhongYi/Fair/Info.plist) `UILaunchScreen.UIColorName`）与冷启动首屏动画 [`FairLaunchSplashView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/Fair/Views/Components/FairLaunchSplashView.swift)：复用「漫散晴空柔雾」图标配色呈现「柔雾初醒 → 停顿一息 → 雾散入晴」三拍呼吸过渡，并在 [`ContentView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/Fair/App/ContentView.swift)、[`MainTabView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/Fair/Views/Home/MainTabView.swift) 与 [`TodayTimelineView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/Fair/Views/Home/TodayTimelineView.swift) 中与天气/步数冷启动同步并行编排（首次进入建档时自动隐藏重复字标，支持系统减少动态效果无障碍适配）。
+
 ### Changed (正式品牌定名与工程更名：晴和 / Fair)
 - 正式确定产品双语品牌名为 **晴和（中文）/ Fair（海外）**，并将全工程重命名为 `Fair`：
   - 目录与 Xcode 工程：`AuraLife/` → `Fair/`、`AuraLife.xcodeproj` → [`Fair.xcodeproj`](file:///Users/yiyi/Projects/LaoZhongYi/Fair.xcodeproj/project.pbxproj)、`AuraLife.xcscheme` → [`Fair.xcscheme`](file:///Users/yiyi/Projects/LaoZhongYi/Fair.xcodeproj/xcshareddata/xcschemes/Fair.xcscheme)、`AuraLifeApp.swift` → [`FairApp.swift`](file:///Users/yiyi/Projects/LaoZhongYi/Fair/App/FairApp.swift)、Bundle ID 更新为 `com.yiyi.fair.app`；

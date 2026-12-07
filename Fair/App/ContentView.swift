@@ -6,12 +6,19 @@ struct ContentView: View {
     @AppStorage("auralife.onboarding.migrated_existing") private var hasMigratedExistingUser: Bool = false
     @Query private var profiles: [UserConstitutionProfile]
 
+    @State private var isShowingLaunchSplash: Bool = true
+    @State private var isLaunchReadyForReveal: Bool = false
+
+    private var shouldShowBrandWordmarkOnLaunch: Bool {
+        hasCompletedOnboarding || !profiles.isEmpty
+    }
+
     var body: some View {
         ZStack {
             AuraFieldPalette.daylightBackground.ignoresSafeArea()
 
             if hasCompletedOnboarding {
-                MainTabView()
+                MainTabView(isHoldingForLaunchSplash: !isLaunchReadyForReveal)
                     .zIndex(0)
                     .transition(.opacity)
             } else {
@@ -23,6 +30,19 @@ struct ContentView: View {
                 }
                 .zIndex(1)
                 .transition(.opacity)
+            }
+
+            if isShowingLaunchSplash {
+                FairLaunchSplashView(
+                    showWordmark: shouldShowBrandWordmarkOnLaunch,
+                    onBeginReveal: {
+                        isLaunchReadyForReveal = true
+                    },
+                    onFinished: {
+                        isShowingLaunchSplash = false
+                    }
+                )
+                .zIndex(10)
             }
         }
         .animation(.easeInOut(duration: 0.65), value: hasCompletedOnboarding)

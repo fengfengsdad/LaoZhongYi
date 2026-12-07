@@ -10,9 +10,22 @@
 		A10000050000000000000001 /* Fair.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fair.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A10000100000000000000001 /* Exceptions for "Fair" folder in "Fair" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A10000060000000000000001 /* Fair */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A10000010000000000000001 /* Fair */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A10000100000000000000001 /* Exceptions for "Fair" folder in "Fair" target */,
+			);
 			path = Fair;
 			sourceTree = "<group>";
 		};
@@ -180,6 +193,7 @@
 				DEVELOPMENT_TEAM = 962U2TD2V5;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Fair/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Fair;
 				INFOPLIST_KEY_NSCameraUsageDescription = "用于自然光引导拍摄舌象或餐食照片，辅助日常饮食与状态平衡参考";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于获取当前城市气温、湿度与天气，随天时动态调整日常建议";
@@ -187,7 +201,6 @@
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于选择舌象、餐食或体检摘要截图";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -215,6 +228,7 @@
 				DEVELOPMENT_TEAM = 962U2TD2V5;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Fair/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Fair;
 				INFOPLIST_KEY_NSCameraUsageDescription = "用于自然光引导拍摄舌象或餐食照片，辅助日常饮食与状态平衡参考";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "用于获取当前城市气温、湿度与天气，随天时动态调整日常建议";
@@ -222,7 +236,6 @@
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "用于选择舌象、餐食或体检摘要截图";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

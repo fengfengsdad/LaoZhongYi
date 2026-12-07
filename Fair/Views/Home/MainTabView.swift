@@ -2,6 +2,8 @@ import SwiftData
 import SwiftUI
 
 struct MainTabView: View {
+    var isHoldingForLaunchSplash: Bool = false
+
     enum Tab: Hashable {
         case today
         case care
@@ -13,6 +15,7 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             TodayTimelineView(
+                isHoldingForLaunchSplash: isHoldingForLaunchSplash,
                 onNavigateToCareTab: {
                     selectedTab = .care
                 }

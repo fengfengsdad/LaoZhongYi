@@ -4,6 +4,7 @@ import SwiftUI
 import UIKit
 
 struct TodayTimelineView: View {
+    var isHoldingForLaunchSplash: Bool = false
     var onNavigateToCareTab: (() -> Void)? = nil
 
     @AppStorage("auralife.feature.phaseFollowUpEnabled") private var isPhaseFollowUpEnabled: Bool = false
@@ -32,6 +33,7 @@ struct TodayTimelineView: View {
     @State private var auraFieldState = AuraFieldState()
     @State private var stageHeaderRevealed: Bool = false
     @State private var stageCardsRevealed: Bool = false
+    @State private var hasSettledInitialData: Bool = false
     @State private var expandedPanel: HomeExpandedPanel? = nil
 
     @State private var isProcessingCheckIn: Bool = false
@@ -275,18 +277,18 @@ struct TodayTimelineView: View {
             }
 
             let elapsed = startedAt.duration(to: .now)
-            let minBreathingBeat = Duration.milliseconds(320)
+            let minBreathingBeat = Duration.milliseconds(isHoldingForLaunchSplash ? 0 : 280)
             if elapsed < minBreathingBeat {
                 try? await Task.sleep(for: minBreathingBeat - elapsed)
             }
 
-            guard !stageHeaderRevealed else { return }
-            withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.65)) {
-                stageHeaderRevealed = true
-            }
-            try? await Task.sleep(for: .milliseconds(180))
-            withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.65)) {
-                stageCardsRevealed = true
+            hasSettledInitialData = true
+            await revealHomeIfReady()
+        }
+        .onChange(of: isHoldingForLaunchSplash) { _, isHolding in
+            guard !isHolding else { return }
+            Task {
+                await revealHomeIfReady()
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
@@ -594,6 +596,17 @@ struct TodayTimelineView: View {
         }
         .padding(.trailing, 20)
         .padding(.bottom, 16)
+    }
+
+    private func revealHomeIfReady() async {
+        guard hasSettledInitialData, !isHoldingForLaunchSplash, !stageHeaderRevealed else { return }
+        withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.62)) {
+            stageHeaderRevealed = true
+        }
+        try? await Task.sleep(for: .milliseconds(160))
+        withAnimation(.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.62)) {
+            stageCardsRevealed = true
+        }
     }
 
     private func dismissQuickBalancePopup() {

@@ -6,6 +6,13 @@
 
 ## [Unreleased] - develop
 
+### Changed (全量二级抽屉与组件风格打通 · 晴空透雾宣纸统一体系)
+- 统一底栏与首页提示组件至墨炭与无边界宣纸风格：调整 [`MainTabView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/MainTabView.swift) `.tint` 为墨炭色；将 [`TodayTimelineView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/TodayTimelineView.swift) 晨间温差提示条与加载指示器，以及 [`PhaseFollowUpBannerCard.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/PhaseFollowUpBannerCard.swift) 重构为 `auraEditorialNote` 无框宣纸手札与柔和口语文案。
+- 重构全部 9 个活跃二级抽屉为同源透雾宣纸抽屉（移除 `NavigationStack`、`AuraTheme.canvasBackground` 不透明底色、`AuraTheme.hairline` 硬边框与大绿/橙色按钮，统一右上角 `✕` 圆钮与墨炭胶囊，适度长度抽屉锁定单档自适应高度彻底消除上拉空白）：
+  - 个人资料与气候提醒：[`ProfileSheetView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/ProfileSheetView.swift)、[`ContextEnvironmentSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/ContextEnvironmentSheet.swift)、[`NotificationSettingsSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/NotificationSettingsSheet.swift)（隐藏未填写冷启动指标与偏颇分值折线/柱状图，统一白话分组与边界表达）；
+  - AI 引擎与日志：[`AISettingsSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/AISettingsSheet.swift)、[`AILogSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/AILogSheet.swift)；
+  - 采集与临床问诊安全流程：[`TongueCaptureSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/TongueCaptureSheet.swift)、[`SymptomTriageSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/SymptomTriageSheet.swift)、[`AdjustmentDiffSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/AdjustmentDiffSheet.swift)、[`RedFlagWarningSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/RedFlagWarningSheet.swift)（保留完整第 0 层器质性红线警示、对应科室建议与误报覆写通道，升级为朱砂克制高亮与透雾质感）。
+
 ### Changed (「我的」页与「饮食参考」抽屉统一晴空宣纸风)
 - 重构 [`ProfileAndSettingsView.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Home/ProfileAndSettingsView.swift) 为与「此刻 / 调养」同源的晴空昼光天幕与无边框透雾宣纸手札体系（去系统大标题、去硬边框与彩色气泡）：将底层体质标签静默译为白话底色，移除冷启动默认的虚假身高/体重/BMI 与置信度数字，仅展示用户显式填写的资料；收口感知与深度工具及 AI 诊断入口，底部提供极轻「重新设定初始气韵」。
 - 重构 [`DayOverviewSheet.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Modals/DayOverviewSheet.swift) 与 [`SwipeableActionCard.swift`](file:///Users/yiyi/Projects/LaoZhongYi/AuraLife/Views/Components/SwipeableActionCard.swift)：升级为 `.ultraThinMaterial` 透雾半屏底、统一右上角 `✕` 与水墨多日切换胶囊；卡片移除硬边框、分类徽章、教学提示小字与内嵌方框，改用 `0.5pt` 轻时间轴 + 宣纸卡片并保持左右滑动操作；同步落盘 [`docs/05-profile-and-settings.md`](file:///Users/yiyi/Projects/LaoZhongYi/docs/05-profile-and-settings.md)。

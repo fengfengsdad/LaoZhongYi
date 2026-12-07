@@ -1,6 +1,7 @@
 import SwiftData
 import SwiftUI
 
+/// 首页阶段节奏复盘提示卡（去边框宣纸手札 + 柔和口语文案 + 墨炭 CTA）。
 struct PhaseFollowUpBannerCard: View {
     let phase: RegimenPhase
     let referenceDate: Date
@@ -8,52 +9,47 @@ struct PhaseFollowUpBannerCard: View {
     let onDismissToday: () -> Void
 
     var body: some View {
-        let accent = phase.stageKind.accentColor
-
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "waveform.path.ecg.text.clipboard")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(accent)
-
-                Text("阶段复诊节点 · \(phase.progressText(for: referenceDate))")
-                    .font(.subheadline.weight(.semibold))
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 8) {
+                Text("这一阶段的节奏 · \(phase.progressText(for: referenceDate))")
+                    .font(.system(size: 15, weight: .medium, design: .serif))
                     .foregroundStyle(AuraTheme.primaryText)
 
                 Spacer()
 
-                Button("今日先继续", action: onDismissToday)
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.secondaryText)
+                Button {
+                    HapticFeedback.impact(.light)
+                    onDismissToday()
+                } label: {
+                    Text("先按现在继续")
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(AuraTheme.secondaryText)
+                }
+                .buttonStyle(.plain)
             }
 
-            Text("对照转段标准：\(phase.exitCriteria)")
-                .font(.caption)
+            Text("最近如果觉得：\(phase.exitCriteria)")
+                .font(.system(size: 13, weight: .regular))
                 .foregroundStyle(AuraTheme.secondaryText)
+                .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
 
             Button {
                 HapticFeedback.impact(.light)
                 onStartFollowUp()
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "stethoscope")
-                        .font(.caption.weight(.semibold))
-                    Text("记录今日体感并评估转段")
-                        .font(.caption.weight(.semibold))
-                }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
-                .background(accent, in: Capsule())
+                Text("聊聊这阵子变化")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(AuraTheme.primaryText.opacity(0.86), in: Capsule())
             }
+            .buttonStyle(.plain)
         }
-        .padding(14)
-        .background(accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(accent.opacity(0.28), lineWidth: 1)
-        )
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .auraEditorialNote(cornerRadius: 20)
     }
 }
 
@@ -69,7 +65,7 @@ struct PhaseFollowUpBannerCard: View {
     )
 
     return ZStack {
-        AuraTheme.canvasBackground.ignoresSafeArea()
+        AuraFieldPalette.daylightBackground.ignoresSafeArea()
         PhaseFollowUpBannerCard(
             phase: phase,
             referenceDate: .now,
@@ -78,5 +74,6 @@ struct PhaseFollowUpBannerCard: View {
         )
         .padding()
     }
+    .environment(\.colorScheme, .light)
     .modelContainer(container)
 }

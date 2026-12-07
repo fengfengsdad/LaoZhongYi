@@ -41,7 +41,7 @@ struct MainTabView: View {
             }
             .tag(Tab.profile)
         }
-        .tint(AuraTheme.sageGreen)
+        .tint(AuraTheme.primaryText.opacity(0.86))
     }
 }
 

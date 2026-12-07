@@ -10,31 +10,31 @@ enum DiagnosticCaptureMode: String, Sendable {
 
     var navigationTitle: String {
         switch self {
-        case .tongue: return "标准化舌象采集"
-        case .face: return "自然光素颜面色采集"
+        case .tongue: return "自然光拍舌象"
+        case .face: return "自然光拍面色"
         }
     }
 
     var guidanceTitle: String {
         switch self {
-        case .tongue: return "减少舌苔色偏的三条拍照原则"
-        case .face: return "还原真实面色的三条拍照原则"
+        case .tongue: return "拍清舌苔的小贴士"
+        case .face: return "还原真实气色的小贴士"
         }
     }
 
     var guidanceSteps: String {
         switch self {
         case .tongue:
-            return "1. 请面向窗户等自然白光，避开暖黄台灯或强背光。\n2. 勿使用美颜、滤镜，以免抹掉舌苔厚腻感与齿痕。\n3. 自然伸舌 2 秒，对准框内即可拍摄。"
+            return "1. 面向窗户等自然白光，避开暖黄灯光或强背光。\n2. 不开美颜或滤镜，保留舌苔纹理与真实色泽。\n3. 自然伸舌 2 秒，对准框内轻按拍摄。"
         case .face:
-            return "1. 素颜面向自然白光，避开有色灯光与美颜滤镜。\n2. 摘掉反光眼镜，面部放松平视镜头（看面色光泽、浮肿或潮红）。\n3. 若当前已带妆或不便拍照，可直接关闭跳过。"
+            return "1. 素颜面向自然白光，避开有色灯光与美颜滤镜。\n2. 摘掉反光眼镜，面部放松平视镜头。\n3. 若当下带妆或不便拍摄，也可直接关闭。"
         }
     }
 
     var overlayPrompt: String {
         switch self {
-        case .tongue: return "请将舌面置于虚线框内"
-        case .face: return "请将面部置于虚线框内"
+        case .tongue: return "将舌面轻轻放入虚线框内"
+        case .face: return "将面部轻轻放入虚线框内"
         }
     }
 
@@ -47,22 +47,22 @@ enum DiagnosticCaptureMode: String, Sendable {
 
     var captureButtonTitle: String {
         switch self {
-        case .tongue: return "拍摄舌象"
-        case .face: return "拍摄面色"
+        case .tongue: return "拍下舌象"
+        case .face: return "拍下面色"
         }
     }
 
     var pickerButtonTitle: String {
         switch self {
-        case .tongue: return "从相册选择舌象照片"
-        case .face: return "从相册选择素颜面色照"
+        case .tongue: return "从相册选一张舌象照"
+        case .face: return "从相册选一张素颜照"
         }
     }
 
     var confirmButtonTitle: String {
         switch self {
-        case .tongue: return "使用这张舌象"
-        case .face: return "使用这张面色照"
+        case .tongue: return "就用这张舌象"
+        case .face: return "就用这张面色"
         }
     }
 }
@@ -75,11 +75,11 @@ enum TonguePhotoQuality: Sendable {
     var statusText: String {
         switch self {
         case .good:
-            return "自然光照度良好，可用于舌质与舌苔辨识"
+            return "自然光照度刚好，能看清舌质与舌苔细节"
         case .tooDark:
-            return "画面偏暗，可能把淡白舌误判为暗紫，建议移至明亮自然光下重拍"
+            return "画面稍微偏暗，建议移到窗边亮一点再拍，判断会更准"
         case .tooBright:
-            return "画面过曝，可能冲淡舌苔厚腻细节，建议避开强直射光重拍"
+            return "画面有一点过曝，避开强直射光再拍一张会更清楚"
         }
     }
 
@@ -275,6 +275,7 @@ private struct CameraPreviewView: UIViewRepresentable {
     }
 }
 
+/// 自然光舌象 / 面色采集抽屉（透雾宣纸手札 + 无边框控件 + 墨炭主操作）。
 struct TongueCaptureSheet: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -296,66 +297,108 @@ struct TongueCaptureSheet: View {
     @State private var isCapturing: Bool = false
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    guidanceBanner
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                topHeader
+                guidanceBanner
 
-                    if let capturedImage {
-                        capturedPreviewCard(image: capturedImage)
-                    } else {
-                        cameraStageCard
-                    }
-                }
-                .padding(16)
-            }
-            .background(AuraTheme.canvasBackground.ignoresSafeArea())
-            .navigationTitle(mode.navigationTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") {
-                        camera.stop()
-                        dismiss()
-                    }
-                    .foregroundStyle(AuraTheme.secondaryText)
+                if let capturedImage {
+                    capturedPreviewCard(image: capturedImage)
+                } else {
+                    cameraStageCard
                 }
             }
-            .task {
-                await camera.startIfAuthorized()
-            }
-            .onDisappear {
-                camera.stop()
-            }
-            .onChange(of: selectedPhotoItem) { _, newItem in
-                guard let newItem else { return }
-                Task {
-                    if let data = try? await newItem.loadTransferable(type: Data.self),
-                       let image = UIImage(data: data) {
-                        capturedImage = image
-                        quality = TonguePhotoQuality.evaluate(image)
-                    }
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 28)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(30)
+        .presentationBackground {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color.white.opacity(0.46))
+        }
+        .environment(\.colorScheme, .light)
+        .task {
+            await camera.startIfAuthorized()
+        }
+        .onDisappear {
+            camera.stop()
+        }
+        .onChange(of: selectedPhotoItem) { _, newItem in
+            guard let newItem else { return }
+            Task {
+                if let data = try? await newItem.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    capturedImage = image
+                    quality = TonguePhotoQuality.evaluate(image)
                 }
             }
         }
     }
+
+    // MARK: - Top Header
+
+    private var topHeader: some View {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(mode.navigationTitle)
+                    .font(.system(size: 18, weight: .medium, design: .serif))
+                    .foregroundStyle(AuraTheme.primaryText)
+
+                Text("面向自然白光，不加美颜滤镜")
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(AuraTheme.secondaryText)
+            }
+
+            Spacer()
+
+            Button {
+                HapticFeedback.impact(.light)
+                camera.stop()
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AuraTheme.secondaryText)
+                    .frame(width: 26, height: 26)
+                    .background(Color.white.opacity(0.55), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("关闭")
+        }
+    }
+
+    // MARK: - Guidance Banner
 
     private var guidanceBanner: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(mode.guidanceTitle, systemImage: "sun.max.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AuraTheme.primaryText)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "sun.max")
+                    .font(.system(size: 13, weight: .light))
+                    .foregroundStyle(AuraTheme.primaryText.opacity(0.58))
+
+                Text(mode.guidanceTitle)
+                    .font(.system(size: 14.5, weight: .medium, design: .serif))
+                    .foregroundStyle(AuraTheme.primaryText)
+            }
 
             Text(mode.guidanceSteps)
-                .font(.caption)
+                .font(.system(size: 12.5, weight: .regular))
                 .foregroundStyle(AuraTheme.secondaryText)
+                .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+        .auraEditorialNote(cornerRadius: 20)
     }
+
+    // MARK: - Camera Stage
 
     @ViewBuilder
     private var cameraStageCard: some View {
@@ -364,36 +407,41 @@ struct TongueCaptureSheet: View {
                 ZStack {
                     CameraPreviewView(session: camera.session)
                         .frame(height: 320)
-                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
 
                     RoundedRectangle(cornerRadius: 80, style: .continuous)
-                        .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
+                        .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
                         .foregroundStyle(Color.white.opacity(0.85))
                         .frame(width: mode.overlaySize.width, height: mode.overlaySize.height)
 
                     VStack {
                         Spacer()
                         Text(mode.overlayPrompt)
-                            .font(.caption.weight(.medium))
+                            .font(.system(size: 12, weight: .regular))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 5)
-                            .background(Color.black.opacity(0.45), in: Capsule())
+                            .background(Color.black.opacity(0.42), in: Capsule())
                             .padding(.bottom, 12)
                     }
                 }
 
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     Button {
                         camera.switchCamera()
                     } label: {
-                        Label("切镜头", systemImage: "arrow.triangle.2.circlepath.camera")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(AuraTheme.primaryText)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .background(AuraTheme.subtleSurface, in: Capsule())
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.triangle.2.circlepath.camera")
+                                .font(.system(size: 12, weight: .light))
+                            Text("切镜头")
+                                .font(.system(size: 12.5, weight: .regular))
+                        }
+                        .foregroundStyle(AuraTheme.primaryText.opacity(0.84))
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 10)
+                        .background(Color.white.opacity(0.68), in: Capsule())
                     }
+                    .buttonStyle(.plain)
 
                     Button {
                         Task {
@@ -406,55 +454,70 @@ struct TongueCaptureSheet: View {
                             }
                         }
                     } label: {
-                        Label(isCapturing ? "采集中…" : mode.captureButtonTitle, systemImage: "camera.circle.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 11)
-                            .background(AuraTheme.sageGreen, in: Capsule())
+                        HStack(spacing: 6) {
+                            Image(systemName: "camera")
+                                .font(.system(size: 13, weight: .medium))
+                            Text(isCapturing ? "采集中…" : mode.captureButtonTitle)
+                                .font(.system(size: 13.5, weight: .medium))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(AuraTheme.primaryText.opacity(0.86), in: Capsule())
                     }
+                    .buttonStyle(.plain)
                     .disabled(isCapturing)
 
                     PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                        Label("相册", systemImage: "photo")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(AuraTheme.primaryText)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .background(AuraTheme.subtleSurface, in: Capsule())
+                        HStack(spacing: 4) {
+                            Image(systemName: "photo")
+                                .font(.system(size: 12, weight: .light))
+                            Text("相册")
+                                .font(.system(size: 12.5, weight: .regular))
+                        }
+                        .foregroundStyle(AuraTheme.primaryText.opacity(0.84))
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 10)
+                        .background(Color.white.opacity(0.68), in: Capsule())
                     }
                 }
             }
         } else {
             VStack(spacing: 14) {
                 Image(systemName: "camera.viewfinder")
-                    .font(.system(size: 40))
-                    .foregroundStyle(AuraTheme.sageGreen)
+                    .font(.system(size: 36, weight: .light))
+                    .foregroundStyle(AuraTheme.primaryText.opacity(0.55))
 
-                Text(camera.permissionDenied ? "未获得相机权限" : "当前设备未检测到可用摄像头（如模拟器）")
-                    .font(.subheadline.weight(.semibold))
+                Text(camera.permissionDenied ? "未获得相机权限" : "当前设备未检测到可用摄像头")
+                    .font(.system(size: 15, weight: .medium, design: .serif))
                     .foregroundStyle(AuraTheme.primaryText)
 
-                Text("你可以直接从相册选择自然光下拍摄的\(mode == .tongue ? "舌象" : "素颜面色")照片，系统会自动校验画面照度。")
-                    .font(.caption)
+                Text("可直接从相册挑选一张自然光下的\(mode == .tongue ? "舌象" : "素颜面色")照，我会自动留意光线是否够清晰。")
+                    .font(.system(size: 12.5, weight: .regular))
                     .foregroundStyle(AuraTheme.secondaryText)
                     .multilineTextAlignment(.center)
+                    .lineSpacing(3)
 
                 PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                    Label(mode.pickerButtonTitle, systemImage: "photo.on.rectangle")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(AuraTheme.sageGreen, in: Capsule())
+                    HStack(spacing: 6) {
+                        Image(systemName: "photo.on.rectangle")
+                            .font(.system(size: 13, weight: .medium))
+                        Text(mode.pickerButtonTitle)
+                            .font(.system(size: 13.5, weight: .medium))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(AuraTheme.primaryText.opacity(0.86), in: Capsule())
                 }
             }
-            .padding(20)
+            .padding(22)
             .frame(maxWidth: .infinity)
-            .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+            .auraEditorialNote(cornerRadius: 22)
         }
     }
+
+    // MARK: - Captured Preview
 
     private func capturedPreviewCard(image: UIImage) -> some View {
         let resolvedQuality = quality ?? TonguePhotoQuality.evaluate(image)
@@ -468,35 +531,36 @@ struct TongueCaptureSheet: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
             HStack(alignment: .top, spacing: 8) {
-                Image(systemName: resolvedQuality.isWarning ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
+                Image(systemName: resolvedQuality.isWarning ? "sun.min" : "checkmark")
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(resolvedQuality.isWarning ? AuraTheme.warmGinger : AuraTheme.sageGreen)
                     .padding(.top, 2)
 
                 Text(resolvedQuality.statusText)
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.primaryText)
+                    .font(.system(size: 12.5, weight: .regular))
+                    .foregroundStyle(AuraTheme.primaryText.opacity(0.86))
+                    .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(10)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                (resolvedQuality.isWarning ? AuraTheme.warmGinger : AuraTheme.sageGreen).opacity(0.12),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-            )
+            .background(Color.white.opacity(0.56), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Button {
                     capturedImage = nil
                     quality = nil
                     selectedPhotoItem = nil
                 } label: {
                     Text("重拍 / 重选")
-                        .font(.subheadline.weight(.medium))
+                        .font(.system(size: 13, weight: .regular))
                         .foregroundStyle(AuraTheme.secondaryText)
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .background(AuraTheme.subtleSurface, in: Capsule())
+                        .padding(.vertical, 11)
+                        .background(Color.white.opacity(0.68), in: Capsule())
                 }
+                .buttonStyle(.plain)
 
                 Button {
                     HapticFeedback.notify(.success)
@@ -505,20 +569,24 @@ struct TongueCaptureSheet: View {
                     dismiss()
                 } label: {
                     Text(mode.confirmButtonTitle)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(AuraTheme.sageGreen, in: Capsule())
+                        .padding(.vertical, 11)
+                        .background(AuraTheme.primaryText.opacity(0.86), in: Capsule())
                 }
+                .buttonStyle(.plain)
             }
         }
-        .padding(14)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
+        .auraEditorialNote(cornerRadius: 22)
     }
 }
 
 #Preview {
-    TongueCaptureSheet { _, _ in }
+    Color.clear
+        .sheet(isPresented: .constant(true)) {
+            TongueCaptureSheet { _, _ in }
+        }
 }

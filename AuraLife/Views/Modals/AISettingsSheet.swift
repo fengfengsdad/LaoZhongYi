@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// AI 动态引擎配置抽屉（透雾宣纸手札 + 无边框控件 + 墨炭选择与保存）。
 struct AISettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
@@ -13,178 +14,253 @@ struct AISettingsSheet: View {
 
     let onConfigurationUpdated: () -> Void
 
+    private let errorAccent = Color(red: 0.76, green: 0.22, blue: 0.20)
+
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    engineStatusCard
-                    providerPickerCard
-                    endpointAndKeyCard
-                    proxySettingsCard
-                    diagnosticsCard
-                    streamingInfoCard
-                }
-                .padding(16)
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                topHeader
+                engineStatusCard
+                providerPickerCard
+                endpointAndKeyCard
+                proxySettingsCard
+                diagnosticsCard
+                streamingInfoCard
             }
-            .background(AuraTheme.canvasBackground.ignoresSafeArea())
-            .navigationTitle("AI 动态引擎配置")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                        .foregroundStyle(AuraTheme.secondaryText)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        config.save()
-                        HapticFeedback.notify(.success)
-                        onConfigurationUpdated()
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
-                    .foregroundStyle(AuraTheme.sageGreen)
-                }
-            }
-            .sheet(isPresented: $isShowingLogs) {
-                AILogSheet()
-            }
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 32)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(30)
+        .presentationBackground {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color.white.opacity(0.46))
+        }
+        .environment(\.colorScheme, .light)
+        .sheet(isPresented: $isShowingLogs) {
+            AILogSheet()
         }
     }
+
+    // MARK: - Top Header
+
+    private var topHeader: some View {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("AI 动态引擎")
+                    .font(.system(size: 18, weight: .medium, design: .serif))
+                    .foregroundStyle(AuraTheme.primaryText)
+
+                Text("支持云端大模型或离线规划")
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(AuraTheme.secondaryText)
+            }
+
+            Spacer(minLength: 6)
+
+            Button {
+                config.save()
+                HapticFeedback.notify(.success)
+                onConfigurationUpdated()
+                dismiss()
+            } label: {
+                Text("保存")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 6)
+                    .background(AuraTheme.primaryText.opacity(0.86), in: Capsule())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                HapticFeedback.impact(.light)
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AuraTheme.secondaryText)
+                    .frame(width: 26, height: 26)
+                    .background(Color.white.opacity(0.55), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("关闭")
+        }
+        .padding(.top, 4)
+    }
+
+    // MARK: - Engine Status Card
 
     private var engineStatusCard: some View {
         let isLive = config.hasValidKey
 
-        return HStack(spacing: 12) {
-            Image(systemName: isLive ? "sparkles.rectangle.stack.fill" : "cpu")
-                .font(.title2)
-                .foregroundStyle(isLive ? AuraTheme.sageGreen : AuraTheme.warmGinger)
+        return HStack(alignment: .top, spacing: 12) {
+            Image(systemName: isLive ? "sparkles" : "cpu")
+                .font(.system(size: 17, weight: .light))
+                .foregroundStyle(AuraTheme.primaryText.opacity(0.60))
+                .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(isLive ? "已就绪：云端 Structured Outputs 模式" : "当前为离线演示引擎（未填写 API Key）")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AuraTheme.primaryText)
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(isLive ? AuraTheme.sageGreen : AuraTheme.secondaryText.opacity(0.45))
+                        .frame(width: 6, height: 6)
+                    Text(isLive ? "云端引擎已就绪" : "当前使用离线引擎（未填写 API Key）")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(AuraTheme.primaryText)
+                }
 
                 Text(
                     isLive
-                    ? "将使用 \(config.provider.displayName)（\(config.model)）强制 JSON Schema 输出。"
-                    : "未填写 Key 时仍可体验完整 SSE 进度、3 日方案生成、状态打卡 Diff 与换一换。"
+                    ? "使用 \(config.provider.displayName)（\(config.model)）结构化生成每日建议。"
+                    : "未填写 Key 时仍可完整体验此刻提问、3 日参考与饮食平衡指南。"
                 )
-                .font(.caption)
+                .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(AuraTheme.secondaryText)
+                .lineSpacing(3)
             }
         }
-        .padding(14)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(AuraTheme.hairline, lineWidth: 1)
-        )
+        .auraEditorialNote(cornerRadius: 20)
     }
+
+    // MARK: - Provider Selector
 
     private var providerPickerCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("模型服务商")
-                .font(.headline)
+                .font(.system(size: 15, weight: .medium, design: .serif))
                 .foregroundStyle(AuraTheme.primaryText)
 
-            Picker("服务商", selection: $config.provider) {
+            HStack(spacing: 8) {
                 ForEach(AIProvider.allCases) { provider in
-                    Text(provider.displayName).tag(provider)
+                    let isSelected = config.provider == provider
+                    Button {
+                        guard config.provider != provider else { return }
+                        HapticFeedback.impact(.light)
+                        config.provider = provider
+                        let savedForProvider = KeychainHelper.read(account: provider.keychainAccount)
+                        config.apiKey = savedForProvider
+                        config.baseURL = UserDefaults.standard.string(forKey: "auralife.ai.baseURL.\(provider.rawValue)")
+                            ?? provider.defaultBaseURL
+                        config.model = UserDefaults.standard.string(forKey: "auralife.ai.model.\(provider.rawValue)")
+                            ?? provider.defaultModel
+                    } label: {
+                        Text(provider.displayName)
+                            .font(.system(size: 12.5, weight: isSelected ? .medium : .regular))
+                            .foregroundStyle(isSelected ? .white : AuraTheme.primaryText.opacity(0.84))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(
+                                isSelected ? AuraTheme.primaryText.opacity(0.86) : Color.white.opacity(0.60),
+                                in: Capsule()
+                            )
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .pickerStyle(.segmented)
-            .onChange(of: config.provider) { _, newProvider in
-                let savedForProvider = KeychainHelper.read(account: newProvider.keychainAccount)
-                config.apiKey = savedForProvider
-                config.baseURL = UserDefaults.standard.string(forKey: "auralife.ai.baseURL.\(newProvider.rawValue)")
-                    ?? newProvider.defaultBaseURL
-                config.model = UserDefaults.standard.string(forKey: "auralife.ai.model.\(newProvider.rawValue)")
-                    ?? newProvider.defaultModel
-            }
         }
-        .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .auraEditorialNote(cornerRadius: 20)
     }
+
+    // MARK: - Endpoint & Key Card
 
     private var endpointAndKeyCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("接口与密钥（Keychain 安全存储）")
-                    .font(.headline)
+                    .font(.system(size: 15, weight: .medium, design: .serif))
                     .foregroundStyle(AuraTheme.primaryText)
 
                 Spacer()
 
-                Button("恢复默认") {
+                Button {
                     config.baseURL = config.provider.defaultBaseURL
                     config.model = config.provider.defaultModel
                     statusBanner = "已重置为 \(config.provider.displayName) 默认地址与模型"
+                } label: {
+                    Text("恢复默认")
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(AuraTheme.secondaryText)
                 }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(AuraTheme.sageGreen)
+                .buttonStyle(.plain)
             }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Base URL")
-                    .font(.caption)
+                    .font(.system(size: 11.5, weight: .regular))
                     .foregroundStyle(AuraTheme.secondaryText)
                 TextField(config.provider.defaultBaseURL, text: $config.baseURL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
-                    .font(.subheadline)
-                    .padding(10)
-                    .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .font(.system(size: 13.5, weight: .regular))
+                    .foregroundStyle(AuraTheme.primaryText)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(Color.white.opacity(0.68), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("模型名称 (Model)")
-                    .font(.caption)
+                    .font(.system(size: 11.5, weight: .regular))
                     .foregroundStyle(AuraTheme.secondaryText)
                 TextField(config.provider.defaultModel, text: $config.model)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .font(.subheadline)
-                    .padding(10)
-                    .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .font(.system(size: 13.5, weight: .regular))
+                    .foregroundStyle(AuraTheme.primaryText)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(Color.white.opacity(0.68), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("API Key")
-                        .font(.caption)
+                        .font(.system(size: 11.5, weight: .regular))
                         .foregroundStyle(AuraTheme.secondaryText)
                     Spacer()
                     Button(showAPIKey ? "隐藏" : "显示") {
                         showAPIKey.toggle()
                     }
-                    .font(.caption)
+                    .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(AuraTheme.secondaryText)
+                    .buttonStyle(.plain)
                 }
 
                 Group {
                     if showAPIKey {
                         TextField("sk-... / AIza...", text: $config.apiKey)
                     } else {
-                        SecureField("sk-... / AIza...（留空则使用离线演示引擎）", text: $config.apiKey)
+                        SecureField("sk-... / AIza...（留空则使用离线引擎）", text: $config.apiKey)
                     }
                 }
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .font(.subheadline)
-                .padding(10)
-                .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .font(.system(size: 13.5, weight: .regular))
+                .foregroundStyle(AuraTheme.primaryText)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Color.white.opacity(0.68), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
-            Toggle("启用 SSE 流式输出 (Server-Sent Events)", isOn: $config.enableStreaming)
-                .font(.subheadline)
+            Toggle("启用 SSE 流式输出", isOn: $config.enableStreaming)
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(AuraTheme.primaryText)
                 .tint(AuraTheme.sageGreen)
 
             if let statusBanner {
                 Text(statusBanner)
-                    .font(.caption)
+                    .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(AuraTheme.sageGreen)
             }
 
@@ -199,140 +275,170 @@ struct AISettingsSheet: View {
                             .controlSize(.small)
                             .tint(.white)
                     } else {
-                        Image(systemName: "bolt.horizontal.circle.fill")
+                        Image(systemName: "bolt.horizontal")
+                            .font(.system(size: 12, weight: .medium))
                     }
                     Text(isTestingConnection ? "正在测试连通性…" : "测试当前配置连通性")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 13.5, weight: .medium))
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 11)
                 .background(
-                    config.hasValidKey ? AuraTheme.sageGreen : AuraTheme.secondaryText.opacity(0.35),
+                    AuraTheme.primaryText.opacity(config.hasValidKey ? 0.86 : 0.34),
                     in: Capsule()
                 )
             }
+            .buttonStyle(.plain)
             .disabled(!config.hasValidKey || isTestingConnection)
 
             if let testResultMessage {
                 Text(testResultMessage)
-                    .font(.caption)
-                    .foregroundStyle(testResultIsError ? Color.red : AuraTheme.sageGreen)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(testResultIsError ? errorAccent : AuraTheme.sageGreen)
+                    .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .auraEditorialNote(cornerRadius: 20)
     }
+
+    // MARK: - Proxy Settings Card
 
     private var proxySettingsCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle("启用 HTTP 代理（用于模拟器/局域网代理）", isOn: $config.enableProxy)
-                .font(.subheadline.weight(.semibold))
-                .tint(AuraTheme.warmGinger)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(AuraTheme.primaryText)
+                .tint(AuraTheme.sageGreen)
 
             if config.enableProxy {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("代理主机 (Host)")
-                            .font(.caption)
+                            .font(.system(size: 11.5, weight: .regular))
                             .foregroundStyle(AuraTheme.secondaryText)
                         TextField("127.0.0.1", text: $config.proxyHost)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.asciiCapable)
-                            .font(.subheadline)
-                            .padding(10)
-                            .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .font(.system(size: 13.5, weight: .regular))
+                            .foregroundStyle(AuraTheme.primaryText)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .background(Color.white.opacity(0.68), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text("端口 (Port)")
-                            .font(.caption)
+                            .font(.system(size: 11.5, weight: .regular))
                             .foregroundStyle(AuraTheme.secondaryText)
                         TextField("7890", text: $config.proxyPort)
                             .keyboardType(.numberPad)
-                            .font(.subheadline)
-                            .padding(10)
-                            .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .font(.system(size: 13.5, weight: .regular))
+                            .foregroundStyle(AuraTheme.primaryText)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .background(Color.white.opacity(0.68), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .frame(width: 96)
                 }
 
-                HStack {
-                    Text("iOS 模拟器可直接填 Mac 本地代理端口（如 127.0.0.1:7890）；真机请填 Mac 局域网 IP 并开启允许局域网连接。")
-                        .font(.caption2)
+                HStack(alignment: .center, spacing: 8) {
+                    Text("模拟器可直接填本机代理；真机请填局域网 IP。")
+                        .font(.system(size: 11.5, weight: .regular))
                         .foregroundStyle(AuraTheme.secondaryText)
 
-                    Spacer(minLength: 8)
+                    Spacer(minLength: 6)
 
-                    Button("填 127.0.0.1:7890") {
+                    Button {
                         config.proxyHost = "127.0.0.1"
                         config.proxyPort = "7890"
+                    } label: {
+                        Text("填入 127.0.0.1:7890")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(AuraTheme.primaryText.opacity(0.84))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.white.opacity(0.64), in: Capsule())
                     }
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(AuraTheme.warmGinger)
+                    .buttonStyle(.plain)
                 }
             } else {
-                Text("若直连 Google / OpenAI 超时（URLError -1001），可开启此处代理或填写中转 Base URL。")
-                    .font(.caption2)
+                Text("若直连云端超时，可开启此处代理或填写中转 Base URL。")
+                    .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(AuraTheme.secondaryText)
             }
         }
-        .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .auraEditorialNote(cornerRadius: 20)
     }
+
+    // MARK: - Diagnostics Row
 
     private var diagnosticsCard: some View {
         Button {
+            HapticFeedback.impact(.light)
             isShowingLogs = true
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "terminal")
-                    .font(.headline)
-                    .foregroundStyle(AuraTheme.inkSlate)
-                    .frame(width: 34, height: 34)
-                    .background(AuraTheme.subtleSurface, in: Circle())
+                    .font(.system(size: 15, weight: .light))
+                    .foregroundStyle(AuraTheme.primaryText.opacity(0.58))
+                    .frame(width: 22)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("查看 AI 请求诊断日志")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 14.5, weight: .regular))
                         .foregroundStyle(AuraTheme.primaryText)
-                    Text("实时查看请求 URL、HTTP 状态码、SSE 分片与报错详情")
-                        .font(.caption)
+                    Text("查看请求 URL、HTTP 状态、SSE 分片与报错详情")
+                        .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(AuraTheme.secondaryText)
                 }
 
                 Spacer()
 
                 Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AuraTheme.secondaryText)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AuraTheme.secondaryText.opacity(0.65))
             }
-            .padding(14)
-            .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AuraTheme.hairline, lineWidth: 1))
+            .padding(.horizontal, 18)
+            .padding(.vertical, 15)
+            .contentShape(Rectangle())
+            .auraEditorialNote(cornerRadius: 20)
         }
         .buttonStyle(.plain)
     }
 
-    private var streamingInfoCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("三层决策漏斗 + JSON Schema 约束", systemImage: "shield.checkered")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AuraTheme.primaryText)
+    // MARK: - Editorial Footer Note
 
-            Text("1. 安全与急症优先：突发肠胃不适、受寒或熬夜自动覆盖长期减重/进补目标。\n2. 环境与约束适配：结合天气与就餐/运动偏好自动切换方案。\n3. 循证可解释性：每张卡片强制输出 ≤30 字的 reasoning 理由。")
-                .font(.caption)
+    private var streamingInfoCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "shield.checkered")
+                    .font(.system(size: 12, weight: .light))
+                    .foregroundStyle(AuraTheme.primaryText.opacity(0.56))
+                Text("三层决策守护 · 结构化输出")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(AuraTheme.primaryText.opacity(0.84))
+            }
+
+            Text("1. 安全红线与突发不适最先响应。\n2. 忌口、气候与外食/居家场景严格对齐。\n3. 每条建议附简短大白话缘由，清楚不添负担。")
+                .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(AuraTheme.secondaryText)
+                .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AuraTheme.subtleSurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Color.white.opacity(0.42), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
+
+    // MARK: - Connection Test
 
     private func runConnectionTest() async {
         isTestingConnection = true
@@ -354,5 +460,8 @@ struct AISettingsSheet: View {
 }
 
 #Preview {
-    AISettingsSheet(onConfigurationUpdated: {})
+    Color.clear
+        .sheet(isPresented: .constant(true)) {
+            AISettingsSheet(onConfigurationUpdated: {})
+        }
 }

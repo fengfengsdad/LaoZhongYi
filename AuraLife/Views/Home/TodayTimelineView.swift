@@ -196,7 +196,7 @@ struct TodayTimelineView: View {
                 }
             } else {
                 ProgressView("正在唤醒今日气韵…")
-                    .tint(AuraTheme.sageGreen)
+                    .tint(AuraTheme.primaryText.opacity(0.65))
             }
 
             if isShowingQuickBalance {
@@ -718,17 +718,18 @@ struct TodayTimelineView: View {
 
     private func morningShiftBanner(_ notice: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "sun.haze.fill")
-                .font(.subheadline)
-                .foregroundStyle(AuraTheme.warmGinger)
-                .padding(.top, 1)
+            Image(systemName: "sun.haze")
+                .font(.system(size: 14, weight: .light))
+                .foregroundStyle(AuraTheme.primaryText.opacity(0.58))
+                .padding(.top, 2)
 
             Text(notice)
-                .font(.caption)
-                .foregroundStyle(AuraTheme.primaryText)
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(AuraTheme.primaryText.opacity(0.86))
+                .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
 
             Button {
                 withAnimation(.easeInOut(duration: 0.2)) {
@@ -736,17 +737,17 @@ struct TodayTimelineView: View {
                 }
             } label: {
                 Image(systemName: "xmark")
-                    .font(.caption2.weight(.bold))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(AuraTheme.secondaryText)
+                    .frame(width: 24, height: 24)
+                    .background(Color.white.opacity(0.55), in: Circle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("关闭晨间天气提示")
         }
-        .padding(12)
-        .background(AuraTheme.warmGinger.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(AuraTheme.warmGinger.opacity(0.28), lineWidth: 1)
-        )
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .auraEditorialNote(cornerRadius: 18)
     }
 
     private func refreshWeatherContext() async -> String? {

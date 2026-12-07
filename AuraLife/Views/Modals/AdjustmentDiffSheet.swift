@@ -1,210 +1,217 @@
 import SwiftData
 import SwiftUI
 
+/// 动态微调确认抽屉（透雾宣纸手札 + 自适应单阶梯高度 + 去彩色徽章和病历腔）。
 struct AdjustmentDiffSheet: View {
     let proposal: AdjustmentProposal
     let onApply: () -> Void
     let onCancel: () -> Void
 
-    private var stageKind: RegimenStageKind {
-        proposal.phaseSpec.resolvedStageKind
+    @State private var measuredContentHeight: CGFloat = 460
+    @State private var measuredFooterHeight: CGFloat = 104
+
+    private var fittedDetentHeight: CGFloat {
+        min(max(measuredContentHeight + measuredFooterHeight + 20, 460), 680)
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "wand.and.stars")
-                                .foregroundStyle(AuraTheme.warmGinger)
-                            Text("AI 为你调整了 \(proposal.diffs.count) 项计划")
-                                .font(.headline)
-                                .foregroundStyle(AuraTheme.primaryText)
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                topHeader
+                summaryCard
 
-                            Spacer()
-
-                            Text(proposal.source.rawValue)
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(AuraTheme.secondaryText)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(AuraTheme.subtleSurface, in: Capsule())
-                        }
-
-                        Text("「\(proposal.userInput)」")
-                            .font(.subheadline)
-                            .foregroundStyle(AuraTheme.primaryText)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                        if let triageSummary = proposal.triageSummary, !triageSummary.isEmpty {
-                            HStack(alignment: .top, spacing: 6) {
-                                Text("轻问诊辨证")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(AuraTheme.sageGreen)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 3)
-                                    .background(AuraTheme.sageGreen.opacity(0.13), in: Capsule())
-
-                                Text(triageSummary)
-                                    .font(.caption)
-                                    .foregroundStyle(AuraTheme.primaryText)
-                            }
-                        }
-
-                        HStack(spacing: 6) {
-                            Label(stageKind.displayName, systemImage: stageKind.systemImage)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(stageKind.accentColor)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(stageKind.accentColor.opacity(0.14), in: Capsule())
-
-                            Text("\(proposal.phaseSpec.phaseName) · 预计 \(proposal.phaseSpec.normalizedPlannedDays) 天")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(AuraTheme.primaryText)
-                        }
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("治法总则：\(proposal.phaseSpec.therapeuticPrinciple)")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(AuraTheme.primaryText)
-
-                            Text("转段标准：\(proposal.phaseSpec.exitCriteria)")
-                                .font(.caption2)
-                                .foregroundStyle(AuraTheme.secondaryText)
-                        }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(AuraTheme.subtleSurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-
-                        Text(proposal.summary)
-                            .font(.footnote)
-                            .foregroundStyle(AuraTheme.secondaryText)
-                    }
-                    .padding(16)
-                    .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(AuraTheme.hairline, lineWidth: 1)
-                    )
-
-                    ForEach(proposal.diffs) { diff in
-                        diffCard(diff)
-                    }
-                }
-                .padding(16)
-            }
-            .background(AuraTheme.canvasBackground.ignoresSafeArea())
-            .navigationTitle("动态微调确认")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("暂不修改", action: onCancel)
-                        .foregroundStyle(AuraTheme.secondaryText)
+                ForEach(proposal.diffs) { diff in
+                    diffCard(diff)
                 }
             }
-            .safeAreaInset(edge: .bottom) {
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 16)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { newHeight in
+                if newHeight > 120 {
+                    measuredContentHeight = newHeight
+                }
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom) {
+            bottomFooter
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.size.height
+                } action: { newHeight in
+                    if newHeight > 40 {
+                        measuredFooterHeight = newHeight
+                    }
+                }
+        }
+        .presentationDetents([.height(fittedDetentHeight)])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(30)
+        .presentationBackground {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color.white.opacity(0.46))
+        }
+        .environment(\.colorScheme, .light)
+    }
+
+    // MARK: - Top Header
+
+    private var topHeader: some View {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("为你微调了 \(proposal.diffs.count) 项安排")
+                    .font(.system(size: 18, weight: .medium, design: .serif))
+                    .foregroundStyle(AuraTheme.primaryText)
+
+                Text("\(proposal.phaseSpec.phaseName) · 预计 \(proposal.phaseSpec.normalizedPlannedDays) 天")
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(AuraTheme.secondaryText)
+            }
+
+            Spacer()
+
+            Button {
+                HapticFeedback.impact(.light)
+                onCancel()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AuraTheme.secondaryText)
+                    .frame(width: 26, height: 26)
+                    .background(Color.white.opacity(0.55), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("关闭")
+        }
+    }
+
+    // MARK: - Summary Card
+
+    private var summaryCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("「\(proposal.userInput)」")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(AuraTheme.primaryText)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white.opacity(0.56), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            if let triageSummary = proposal.triageSummary, !triageSummary.isEmpty {
+                Text("结合你的反馈 · \(triageSummary)")
+                    .font(.system(size: 12.5, weight: .regular))
+                    .foregroundStyle(AuraTheme.primaryText.opacity(0.84))
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text("这几天的重点：\(proposal.phaseSpec.therapeuticPrinciple)")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(AuraTheme.primaryText.opacity(0.86))
+                    .lineSpacing(3)
+
+                Text("恢复参考：\(proposal.phaseSpec.exitCriteria)")
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(AuraTheme.secondaryText)
+                    .lineSpacing(3)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white.opacity(0.48), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            if !proposal.summary.isEmpty {
+                Text(proposal.summary)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(AuraTheme.secondaryText)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .auraEditorialNote(cornerRadius: 20)
+    }
+
+    // MARK: - Diff Card
+
+    private func diffCard(_ diff: CardAdjustmentDiff) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("\(diff.dayLabel) · \(diff.category.displayName) · \(diff.timeSlot)")
+                .font(.system(size: 11.5, weight: .regular))
+                .tracking(0.4)
+                .foregroundStyle(AuraTheme.secondaryText)
+
+            if let previousTitle = diff.previousTitle {
+                Text("原本：\(previousTitle)")
+                    .font(.system(size: 12.5, weight: .regular))
+                    .strikethrough()
+                    .foregroundStyle(AuraTheme.secondaryText.opacity(0.8))
+            }
+
+            Text(diff.updatedTitle)
+                .font(.system(size: 16, weight: .medium, design: .serif))
+                .foregroundStyle(AuraTheme.primaryText)
+
+            Text(diff.updatedDetail)
+                .font(.system(size: 13.5, weight: .regular))
+                .foregroundStyle(AuraTheme.secondaryText)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text("— \(diff.updatedReasoning)")
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(AuraTheme.secondaryText.opacity(0.9))
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .auraEditorialNote(cornerRadius: 20)
+    }
+
+    // MARK: - Bottom Footer
+
+    private var bottomFooter: some View {
+        VStack(spacing: 8) {
+            Rectangle()
+                .fill(AuraTheme.primaryText.opacity(0.06))
+                .frame(height: 0.5)
+
+            VStack(spacing: 8) {
                 Button {
                     HapticFeedback.notify(.success)
                     onApply()
                 } label: {
-                    Text("应用调整并刷新时间轴")
-                        .font(.headline)
+                    Text("应用这些微调")
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
-                        .background(AuraTheme.sageGreen, in: Capsule())
+                        .padding(.vertical, 13)
+                        .background(AuraTheme.primaryText.opacity(0.88), in: Capsule())
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-                .background(AuraTheme.canvasBackground.opacity(0.95))
-            }
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-    }
+                .buttonStyle(.plain)
 
-    private func diffCard(_ diff: CardAdjustmentDiff) -> some View {
-        let accent = AuraTheme.accent(for: diff.category)
-
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Text(diff.dayLabel)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(AuraTheme.primaryText)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(AuraTheme.subtleSurface, in: Capsule())
-
-                Label(diff.category.displayName, systemImage: diff.category.systemImage)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(accent)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(accent.opacity(0.12), in: Capsule())
-
-                Text(diff.timeSlot)
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.secondaryText)
-
-                Spacer()
-            }
-
-            if let previousTitle = diff.previousTitle {
-                HStack(spacing: 6) {
-                    Text("原计划")
-                        .font(.caption2)
+                Button {
+                    HapticFeedback.impact(.light)
+                    onCancel()
+                } label: {
+                    Text("先保持原样")
+                        .font(.system(size: 12.5, weight: .regular))
                         .foregroundStyle(AuraTheme.secondaryText)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(AuraTheme.subtleSurface, in: Capsule())
-
-                    Text(previousTitle)
-                        .font(.subheadline)
-                        .strikethrough()
-                        .foregroundStyle(AuraTheme.secondaryText)
+                        .padding(.vertical, 4)
                 }
+                .buttonStyle(.plain)
             }
-
-            HStack(alignment: .top, spacing: 6) {
-                Text(diff.previousTitle == nil ? "新增安排" : "调整为")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(AuraTheme.sageGreen, in: Capsule())
-
-                Text(diff.updatedTitle)
-                    .font(.headline)
-                    .foregroundStyle(AuraTheme.primaryText)
-            }
-
-            Text(diff.updatedDetail)
-                .font(.subheadline)
-                .foregroundStyle(AuraTheme.secondaryText)
-
-            HStack(spacing: 6) {
-                Image(systemName: "sparkles")
-                    .font(.caption2)
-                    .foregroundStyle(accent)
-                Text(diff.updatedReasoning)
-                    .font(.caption)
-                    .foregroundStyle(AuraTheme.primaryText.opacity(0.85))
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
         }
-        .padding(14)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(AuraTheme.hairline, lineWidth: 1)
-        )
+        .background(.ultraThinMaterial)
+        .overlay(Color.white.opacity(0.38))
     }
 }
 
@@ -219,9 +226,12 @@ struct AdjustmentDiffSheet: View {
         snapshot: snapshots.first!
     )
 
-    return AdjustmentDiffSheet(
-        proposal: proposal,
-        onApply: {},
-        onCancel: {}
-    )
+    return Color.clear
+        .sheet(isPresented: .constant(true)) {
+            AdjustmentDiffSheet(
+                proposal: proposal,
+                onApply: {},
+                onCancel: {}
+            )
+        }
 }

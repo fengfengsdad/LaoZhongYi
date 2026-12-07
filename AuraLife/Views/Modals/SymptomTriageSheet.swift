@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// 多问一两个小细节（透雾宣纸手札 + 自适应单阶梯高度 + 墨炭选择）。
 struct SymptomTriageSheet: View {
     let session: SymptomTriageSession
     let isSubmitting: Bool
@@ -8,117 +9,123 @@ struct SymptomTriageSheet: View {
 
     @State private var selectedOptions: [String: String] = [:]
     @State private var extraNote: String = ""
+    @State private var measuredContentHeight: CGFloat = 420
+    @State private var measuredFooterHeight: CGFloat = 80
 
     private var allQuestionsAnswered: Bool {
         session.questions.allSatisfy { selectedOptions[$0.id] != nil }
     }
 
+    private var fittedDetentHeight: CGFloat {
+        min(max(measuredContentHeight + measuredFooterHeight + 20, 440), 680)
+    }
+
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    headerCard
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                topHeader
+                headerCard
 
-                    ForEach(Array(session.questions.enumerated()), id: \.element.id) { index, item in
-                        questionCard(index: index + 1, item: item)
-                    }
+                ForEach(Array(session.questions.enumerated()), id: \.element.id) { index, item in
+                    questionCard(index: index + 1, item: item)
+                }
 
-                    extraNoteCard
-                }
-                .padding(16)
+                extraNoteCard
             }
-            .background(AuraTheme.canvasBackground.ignoresSafeArea())
-            .navigationTitle("轻问诊 · 辨证追问")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消", action: onCancel)
-                        .foregroundStyle(AuraTheme.secondaryText)
-                        .disabled(isSubmitting)
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 16)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { newHeight in
+                if newHeight > 120 {
+                    measuredContentHeight = newHeight
                 }
-            }
-            .safeAreaInset(edge: .bottom) {
-                Button {
-                    let answers = session.questions.compactMap { q -> AITriageAnswer? in
-                        guard let picked = selectedOptions[q.id] else { return nil }
-                        return AITriageAnswer(id: q.id, question: q.question, selectedOption: picked)
-                    }
-                    HapticFeedback.impact(.medium)
-                    onSubmitAnswers(answers, extraNote)
-                } label: {
-                    HStack(spacing: 8) {
-                        if isSubmitting {
-                            ProgressView()
-                                .controlSize(.small)
-                                .tint(.white)
-                        }
-                        Text(isSubmitting ? "正在依据辨证生成方案…" : "确认辨证并生成调整方案")
-                            .font(.headline)
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 15)
-                    .background(
-                        (allQuestionsAnswered && !isSubmitting)
-                        ? AuraTheme.sageGreen
-                        : AuraTheme.secondaryText.opacity(0.35),
-                        in: Capsule()
-                    )
-                }
-                .disabled(!allQuestionsAnswered || isSubmitting)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-                .background(AuraTheme.canvasBackground.opacity(0.95))
             }
         }
-        .presentationDetents([.medium, .large])
+        .scrollBounceBehavior(.basedOnSize)
+        .safeAreaInset(edge: .bottom) {
+            bottomFooter
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.size.height
+                } action: { newHeight in
+                    if newHeight > 40 {
+                        measuredFooterHeight = newHeight
+                    }
+                }
+        }
+        .presentationDetents([.height(fittedDetentHeight)])
         .presentationDragIndicator(.visible)
+        .presentationCornerRadius(30)
+        .presentationBackground {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color.white.opacity(0.46))
+        }
+        .environment(\.colorScheme, .light)
     }
+
+    // MARK: - Top Header
+
+    private var topHeader: some View {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("多问一两个小细节")
+                    .font(.system(size: 18, weight: .medium, design: .serif))
+                    .foregroundStyle(AuraTheme.primaryText)
+
+                Text("确认具体感受后，建议会更贴合你")
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(AuraTheme.secondaryText)
+            }
+
+            Spacer()
+
+            Button {
+                HapticFeedback.impact(.light)
+                onCancel()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AuraTheme.secondaryText)
+                    .frame(width: 26, height: 26)
+                    .background(Color.white.opacity(0.55), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isSubmitting)
+            .accessibilityLabel("关闭")
+        }
+    }
+
+    // MARK: - Intro Card
 
     private var headerCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "stethoscope")
-                    .foregroundStyle(AuraTheme.warmGinger)
-                Text("先辨寒热虚实，再定饮食方案")
-                    .font(.headline)
-                    .foregroundStyle(AuraTheme.primaryText)
-
-                Spacer()
-
-                Text(session.source.rawValue)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(AuraTheme.secondaryText)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(AuraTheme.subtleSurface, in: Capsule())
-            }
-
             Text("「\(session.userInput)」")
-                .font(.subheadline)
+                .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(AuraTheme.primaryText)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.vertical, 9)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Color.white.opacity(0.56), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
             Text(session.clarificationReason)
-                .font(.footnote)
+                .font(.system(size: 13, weight: .regular))
                 .foregroundStyle(AuraTheme.secondaryText)
+                .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(AuraTheme.warmGinger.opacity(0.3), lineWidth: 1)
-        )
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .auraEditorialNote(cornerRadius: 20)
     }
+
+    // MARK: - Question Card
 
     private func questionCard(index: Int, item: AITriageQuestionPayload) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("\(index). \(item.question)")
-                .font(.subheadline.weight(.semibold))
+                .font(.system(size: 14.5, weight: .medium, design: .serif))
                 .foregroundStyle(AuraTheme.primaryText)
 
             VStack(spacing: 8) {
@@ -131,25 +138,24 @@ struct SymptomTriageSheet: View {
                         }
                     } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(isSelected ? AuraTheme.sageGreen : AuraTheme.secondaryText.opacity(0.5))
-
                             Text(option)
-                                .font(.subheadline)
-                                .foregroundStyle(AuraTheme.primaryText)
+                                .font(.system(size: 13.5, weight: isSelected ? .medium : .regular))
+                                .foregroundStyle(isSelected ? .white : AuraTheme.primaryText.opacity(0.86))
                                 .multilineTextAlignment(.leading)
 
                             Spacer()
+
+                            if isSelected {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.white)
+                            }
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
                         .background(
-                            isSelected ? AuraTheme.sageGreen.opacity(0.12) : AuraTheme.subtleSurface.opacity(0.85),
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(isSelected ? AuraTheme.sageGreen.opacity(0.55) : Color.clear, lineWidth: 1)
+                            isSelected ? AuraTheme.primaryText.opacity(0.86) : Color.white.opacity(0.58),
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                         )
                     }
                     .buttonStyle(.plain)
@@ -157,56 +163,101 @@ struct SymptomTriageSheet: View {
                 }
             }
         }
-        .padding(16)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(AuraTheme.hairline, lineWidth: 1)
-        )
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .auraEditorialNote(cornerRadius: 20)
     }
+
+    // MARK: - Extra Note Card
 
     private var extraNoteCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("补充体感（可选）")
-                .font(.caption.weight(.medium))
+            Text("还有想补充的吗（选填）")
+                .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(AuraTheme.secondaryText)
 
-            TextField("例如：伴有轻微恶心 / 昨晚还喝了冰镇啤酒", text: $extraNote)
-                .font(.subheadline)
-                .padding(10)
-                .background(AuraTheme.subtleSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            TextField("例如：伴有轻微恶心 / 昨晚还喝了冰镇饮料", text: $extraNote)
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(AuraTheme.primaryText)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Color.white.opacity(0.68), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .disabled(isSubmitting)
         }
-        .padding(14)
-        .background(AuraTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(AuraTheme.hairline, lineWidth: 1)
-        )
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .auraEditorialNote(cornerRadius: 18)
+    }
+
+    // MARK: - Bottom Footer
+
+    private var bottomFooter: some View {
+        let canSubmit = allQuestionsAnswered && !isSubmitting
+
+        return VStack(spacing: 0) {
+            Rectangle()
+                .fill(AuraTheme.primaryText.opacity(0.06))
+                .frame(height: 0.5)
+
+            Button {
+                let answers = session.questions.compactMap { q -> AITriageAnswer? in
+                    guard let picked = selectedOptions[q.id] else { return nil }
+                    return AITriageAnswer(id: q.id, question: q.question, selectedOption: picked)
+                }
+                HapticFeedback.impact(.medium)
+                onSubmitAnswers(answers, extraNote)
+            } label: {
+                HStack(spacing: 8) {
+                    if isSubmitting {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(.white)
+                    }
+                    Text(isSubmitting ? "正在为你整理建议…" : "确认并看调理建议")
+                        .font(.system(size: 15, weight: .medium))
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 13)
+                .background(
+                    AuraTheme.primaryText.opacity(canSubmit ? 0.88 : 0.32),
+                    in: Capsule()
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSubmit)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+        }
+        .background(.ultraThinMaterial)
+        .overlay(Color.white.opacity(0.38))
     }
 }
 
 #Preview {
-    SymptomTriageSheet(
-        session: SymptomTriageSession(
-            userInput: "昨晚吃坏肚子了",
-            clarificationReason: "「肠胃不适」在中医里寒湿与湿热食养截然相反（姜饮只适合偏寒），先确认 2 个细节：",
-            questions: [
-                AITriageQuestionPayload(
-                    id: "gi_stool",
-                    question: "腹部与排便更偏向哪种感受？",
-                    options: ["偏水样清稀 / 腹部怕凉", "偏黏腻臭秽 / 肛门灼热", "只是胃胀隐痛 / 暂无腹泻"]
+    Color.clear
+        .sheet(isPresented: .constant(true)) {
+            SymptomTriageSheet(
+                session: SymptomTriageSession(
+                    userInput: "昨晚吃坏肚子了",
+                    clarificationReason: "肠胃不舒服时偏寒和偏湿热的照顾方式刚好相反，先确认两个小感受：",
+                    questions: [
+                        AITriageQuestionPayload(
+                            id: "gi_stool",
+                            question: "腹部与排便更偏向哪种感受？",
+                            options: ["偏水样清稀 / 腹部怕凉", "偏黏腻 / 肚子发闷发热", "只是胃胀隐痛 / 暂无腹泻"]
+                        ),
+                        AITriageQuestionPayload(
+                            id: "gi_thermal",
+                            question: "伴随的口渴与冷热感觉？",
+                            options: ["偏怕冷手脚凉 / 想喝热的", "口干口苦 / 想喝凉水", "只是乏力 / 都不明显"]
+                        )
+                    ],
+                    source: .offlineDemo
                 ),
-                AITriageQuestionPayload(
-                    id: "gi_thermal",
-                    question: "伴随的口渴与寒热体感？",
-                    options: ["偏怕冷手脚凉 / 喜热饮", "口干口苦 / 想喝凉水", "仅觉乏力 / 均不明显"]
-                )
-            ],
-            source: .offlineDemo
-        ),
-        isSubmitting: false,
-        onSubmitAnswers: { _, _ in },
-        onCancel: {}
-    )
+                isSubmitting: false,
+                onSubmitAnswers: { _, _ in },
+                onCancel: {}
+            )
+        }
 }
